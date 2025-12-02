@@ -1,0 +1,57 @@
+{
+  "target_col": "Delivery_Time",
+  "numeric_cols": [
+    "Agent_Age",
+    "Agent_Rating",
+    "Store_Latitude",
+    "Store_Longitude",
+    "Drop_Latitude",
+    "Drop_Longitude"
+  ],
+  "categorical_cols": [
+    "Order_ID",
+    "Order_Date",
+    "Order_Time",
+    "Pickup_Time",
+    "Weather",
+    "Traffic",
+    "Vehicle",
+    "Area",
+    "Category"
+  ],
+  "feature_cols": [
+    "Agent_Age",
+    "Agent_Rating",
+    "Store_Latitude",
+    "Store_Longitude",
+    "Drop_Latitude",
+    "Drop_Longitude",
+    "Order_ID",
+    "Order_Date",
+    "Order_Time",
+    "Pickup_Time",
+    "Weather",
+    "Traffic",
+    "Vehicle",
+    "Area",
+    "Category"
+  ],
+  "metrics_train": {
+    "MAE": 6.869545623104946,
+    "RMSE": 9.12013020446391,
+    "R2": 0.9687797941996029
+  },
+  "metrics_val": {
+    "MAE": 18.614980913116504,
+    "RMSE": 24.440513596606003,
+    "R2": 0.7731350408302025
+  },
+  "metrics_test": {
+    "MAE": 19.018118287779306,
+    "RMSE": 25.09162552574198,
+    "R2": 0.7649372970496073
+  },
+  "n_train": 30562,
+  "n_val": 6549,
+  "n_test": 6549
+}

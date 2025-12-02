@@ -1,0 +1,29 @@
+{
+  "target_col": "Delivery_Time",
+  "numeric_cols": [
+    "Agent_Age",
+    "Agent_Rating",
+    "Store_Latitude",
+    "Store_Longitude",
+    "Drop_Latitude",
+    "Drop_Longitude"
+  ],
+  "categorical_cols": [
+    "Order_ID",
+    "Order_Date",
+    "Order_Time",
+    "Pickup_Time",
+    "Weather",
+    "Traffic",
+    "Vehicle",
+    "Area",
+    "Category"
+  ],
+  "n_train": 30562,
+  "n_val": 6549,
+  "n_test": 6549,
+  "test_size": 0.15,
+  "val_size": 0.15,
+  "random_state": 42,
+  "source_csv": "data\\amazon\\amazon_delivery.csv"
+}

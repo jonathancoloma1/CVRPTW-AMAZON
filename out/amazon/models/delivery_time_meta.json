@@ -1,0 +1,36 @@
+{
+  "metrics": {
+    "train": {
+      "mae": 6.8740938040957635,
+      "rmse": 9.074903965095155,
+      "r2": 0.9693467099422923
+    },
+    "val": {
+      "mae": 18.681753543667124,
+      "rmse": 24.427971944107192,
+      "r2": 0.7789709339222097
+    },
+    "test": {
+      "mae": 19.11779987806737,
+      "rmse": 24.998871700419002,
+      "r2": 0.771086431099281
+    }
+  },
+  "feature_cols": [
+    "Agent_Age",
+    "Agent_Rating",
+    "Store_Latitude",
+    "Store_Longitude",
+    "Drop_Latitude",
+    "Drop_Longitude",
+    "Order_Date",
+    "Order_Time",
+    "Pickup_Time",
+    "Weather",
+    "Traffic",
+    "Vehicle",
+    "Area",
+    "Category"
+  ],
+  "target_col": "Delivery_Time"
+}
