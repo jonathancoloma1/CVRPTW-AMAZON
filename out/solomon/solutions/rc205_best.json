@@ -25,9 +25,9 @@
     [
       88,
       2,
+      45,
       3,
       5,
-      45,
       46,
       8,
       6,
@@ -115,21 +115,21 @@
   ],
   "stats": {
     "num_routes": 5,
-    "total_distance": 906.6072463274501,
+    "total_distance": 907.0496451745829,
     "capacity_violation": 0.0,
-    "time_violation": 10772.504340816102,
+    "time_violation": 10744.784450705381,
     "num_crossings": 9,
     "num_nested_pairs": 1,
-    "objective": 10963410.94806243,
+    "objective": 10935691.500350555,
     "num_customers": 100
   },
   "params": {
-    "alns_iters": 100000,
-    "time_limit_s": 6000.0,
+    "alns_iters": 200000,
+    "time_limit_s": 30.0,
     "cross_penalty": 10000.0,
     "nested_penalty": 0.0,
     "route_penalty": 20000.0,
     "seed": 0
   },
-  "timestamp": "2025-12-01T20:37:49"
+  "timestamp": "2025-12-02T19:47:56"
 }

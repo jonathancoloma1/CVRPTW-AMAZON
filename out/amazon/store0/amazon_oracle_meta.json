@@ -1,9 +1,0 @@
-{
-  "store_lat": 22.311603,
-  "store_lon": 73.165012,
-  "max_customers": 50,
-  "store_index": 1,
-  "seed": 0,
-  "window_factor": 1.2,
-  "service_time_min": 5.0
-}

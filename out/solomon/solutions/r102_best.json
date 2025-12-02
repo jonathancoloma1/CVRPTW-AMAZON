@@ -12,7 +12,6 @@
       89
     ],
     [
-      28,
       13,
       97
     ],
@@ -75,15 +74,15 @@
       70
     ],
     [
-      76,
-      3,
-      77
+      28,
+      76
     ],
     [
       27,
       50,
       33,
       81,
+      78,
       79,
       29,
       24,
@@ -133,7 +132,8 @@
       65,
       35,
       34,
-      78
+      3,
+      77
     ],
     [
       88
@@ -141,21 +141,21 @@
   ],
   "stats": {
     "num_routes": 18,
-    "total_distance": 1354.0731363142977,
+    "total_distance": 1335.4349735444594,
     "capacity_violation": 0.0,
-    "time_violation": 986.3649179217546,
-    "num_crossings": 24,
+    "time_violation": 990.0602468727126,
+    "num_crossings": 14,
     "num_nested_pairs": 4,
-    "objective": 1587718.9910580688,
+    "objective": 1491395.681846257,
     "num_customers": 100
   },
   "params": {
-    "alns_iters": 100000,
-    "time_limit_s": 6000.0,
+    "alns_iters": 200000,
+    "time_limit_s": 30.0,
     "cross_penalty": 10000.0,
     "nested_penalty": 0.0,
     "route_penalty": 20000.0,
     "seed": 0
   },
-  "timestamp": "2025-12-01T17:56:26"
+  "timestamp": "2025-12-02T19:30:50"
 }

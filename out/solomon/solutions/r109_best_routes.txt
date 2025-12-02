@@ -1,10 +1,10 @@
 Instance: R109
-Best objective: 1050855.188
-Total distance: 1149.546
+Best objective: 1040844.924
+Total distance: 1139.283
 Num routes (vehicles used): 14
 Capacity: 200.000
 Capacity_violation: 0.000, Time_violation: 609.706
-Crossings: 16, Nested_pairs: 1
+Crossings: 15, Nested_pairs: 1
 
 Route 1 (len=11, load=187.0, dist=70.391):
   0 -> 95 -> 59 -> 99 -> 5 -> 61 -> 85 -> 98 -> 37 -> 92 -> 97 -> 58 -> 0
@@ -21,14 +21,14 @@ Route 4 (len=2, load=36.0, dist=33.251):
 Route 5 (len=11, load=195.0, dist=119.364):
   0 -> 72 -> 75 -> 23 -> 67 -> 39 -> 25 -> 55 -> 24 -> 80 -> 68 -> 77 -> 0
 
-Route 6 (len=7, load=79.0, dist=83.973):
-  0 -> 28 -> 76 -> 29 -> 3 -> 50 -> 1 -> 70 -> 0
+Route 6 (len=6, load=74.0, dist=70.048):
+  0 -> 28 -> 76 -> 29 -> 3 -> 50 -> 1 -> 0
 
 Route 7 (len=10, load=143.0, dist=103.895):
   0 -> 27 -> 69 -> 30 -> 51 -> 81 -> 9 -> 35 -> 34 -> 78 -> 79 -> 0
 
-Route 8 (len=8, load=122.0, dist=121.901):
-  0 -> 33 -> 71 -> 65 -> 66 -> 20 -> 32 -> 90 -> 10 -> 0
+Route 8 (len=9, load=127.0, dist=125.563):
+  0 -> 33 -> 71 -> 65 -> 66 -> 20 -> 32 -> 90 -> 10 -> 70 -> 0
 
 Route 9 (len=3, load=37.0, dist=52.189):
   0 -> 62 -> 88 -> 52 -> 0

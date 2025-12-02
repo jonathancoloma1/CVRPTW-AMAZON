@@ -1,16 +1,16 @@
 Instance: RC102
-Best objective: 1341442.411
+Best objective: 1294348.528
 Total distance: 1436.432
 Num routes (vehicles used): 14
 Capacity: 200.000
-Capacity_violation: 0.000, Time_violation: 900.006
+Capacity_violation: 0.000, Time_violation: 852.912
 Crossings: 16, Nested_pairs: 0
 
 Route 1 (len=9, load=170.0, dist=95.854):
   0 -> 69 -> 98 -> 53 -> 10 -> 11 -> 17 -> 13 -> 9 -> 82 -> 0
 
 Route 2 (len=7, load=119.0, dist=98.566):
-  0 -> 52 -> 86 -> 59 -> 97 -> 87 -> 99 -> 90 -> 0
+  0 -> 90 -> 99 -> 87 -> 97 -> 59 -> 86 -> 52 -> 0
 
 Route 3 (len=7, load=110.0, dist=136.086):
   0 -> 65 -> 57 -> 74 -> 58 -> 75 -> 77 -> 25 -> 0

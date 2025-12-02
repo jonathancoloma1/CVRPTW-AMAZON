@@ -14,13 +14,13 @@
       82
     ],
     [
-      52,
-      86,
-      59,
-      97,
-      87,
+      90,
       99,
-      90
+      87,
+      97,
+      59,
+      86,
+      52
     ],
     [
       65,
@@ -135,19 +135,19 @@
     "num_routes": 14,
     "total_distance": 1436.431888547096,
     "capacity_violation": 0.0,
-    "time_violation": 900.0059792688344,
+    "time_violation": 852.9120966026344,
     "num_crossings": 16,
     "num_nested_pairs": 0,
-    "objective": 1341442.4111573815,
+    "objective": 1294348.5284911816,
     "num_customers": 100
   },
   "params": {
-    "alns_iters": 100000,
-    "time_limit_s": 6000.0,
+    "alns_iters": 200000,
+    "time_limit_s": 30.0,
     "cross_penalty": 10000.0,
     "nested_penalty": 0.0,
     "route_penalty": 20000.0,
     "seed": 0
   },
-  "timestamp": "2025-12-01T19:45:56"
+  "timestamp": "2025-12-02T19:42:24"
 }

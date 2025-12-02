@@ -1,264 +1,166 @@
 import argparse
 from pathlib import Path
 import math
-import random
-import pickle
-import json
-from typing import Tuple
-
 import numpy as np
 import pandas as pd
 
 
-def load_data_and_model(data_dir: Path):
-    """
-    Carga:
-      - amazon_test.csv
-      - models/delivery_time_model.pkl  (puede ser un pipeline o un dict)
-      - models/delivery_time_report.json (meta opcional)
-
-    Devuelve:
-      df_test, pipeline, feature_cols, target_col
-    """
-    data_dir = Path(data_dir)
-    test_path = data_dir / "amazon_test.csv"
-    model_path = data_dir / "models" / "delivery_time_model.pkl"
-    meta_path = data_dir / "models" / "delivery_time_report.json"
-
-    if not test_path.exists():
-        raise FileNotFoundError(
-            f"No se encuentra {test_path}. "
-            f"Ejecuta primero amazon_ml_rl.py --mode preprocess."
-        )
-    if not model_path.exists():
-        raise FileNotFoundError(
-            f"No se encuentra {model_path}. "
-            f"Ejecuta primero amazon_ml_rl.py --mode train_ml."
-        )
-
-    df_test = pd.read_csv(test_path)
-
-    # ---------- CARGA ROBUSTA DEL MODELO ----------
-    with open(model_path, "rb") as f:
-        model_obj = pickle.load(f)
-
-    pipeline = None
-    model_feature_cols = None
-    model_target_col = None
-
-    if isinstance(model_obj, dict):
-        # Caso: guardaste algo como {"pipeline": pipeline, "feature_cols": [...], "target_col": "..."}
-        if "pipeline" in model_obj:
-            pipeline = model_obj["pipeline"]
-        else:
-            # Por si alguien guardó directamente un dict raro, lo usamos tal cual (pero dará error si no tiene .predict)
-            pipeline = model_obj
-        model_feature_cols = model_obj.get("feature_cols")
-        model_target_col = model_obj.get("target_col")
-    else:
-        # Caso antiguo/simple: se guardó directamente el Pipeline de sklearn
-        pipeline = model_obj
-
-    # ---------- CARGA DEL META (SI EXISTE) ----------
-    meta_feature_cols = None
-    meta_target_col = None
-
-    if meta_path.exists():
-        with open(meta_path, "r", encoding="utf-8") as f:
-            meta = json.load(f)
-        meta_feature_cols = meta.get("feature_cols")
-        meta_target_col = meta.get("target_col")
-
-    # ---------- DECIDIR FEATURE_COLS Y TARGET_COL ----------
-    # Prioridad: meta.json > info dentro del .pkl > defaults
-    if meta_feature_cols is not None:
-        feature_cols = meta_feature_cols
-    elif model_feature_cols is not None:
-        feature_cols = model_feature_cols
-    else:
-        feature_cols = [
-            "Agent_Age",
-            "Agent_Rating",
-            "Store_Latitude",
-            "Store_Longitude",
-            "Drop_Latitude",
-            "Drop_Longitude",
-            "Order_ID",
-            "Order_Date",
-            "Order_Time",
-            "Pickup_Time",
-            "Weather",
-            "Traffic",
-            "Vehicle",
-            "Area",
-            "Category",
-        ]
-
-    if meta_target_col is not None:
-        target_col = meta_target_col
-    elif model_target_col is not None:
-        target_col = model_target_col
-    else:
-        target_col = "Delivery_Time"
-
-    if pipeline is None:
-        raise RuntimeError(
-            "No se pudo extraer el pipeline del archivo "
-            f"{model_path}. Vuelve a entrenar amazon_ml_rl.py --mode train_ml."
-        )
-
-    return df_test, pipeline, feature_cols, target_col
-
+# ============================================================
+# Utils
+# ============================================================
 
 def haversine_km(lat1, lon1, lat2, lon2):
-    r = 6371.0
-    lat1 = math.radians(lat1)
-    lon1 = math.radians(lon1)
-    lat2 = math.radians(lat2)
-    lon2 = math.radians(lon2)
-    dlat = lat2 - lat1
-    dlon = lon2 - lon1
-    a = (
-        math.sin(dlat / 2) ** 2
-        + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
+    """
+    Distancia en km entre dos puntos (lat, lon) usando fórmula de Haversine.
+    """
+    R = 6371.0  # radio de la Tierra en km
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lon2 - lon1)
+
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+    return R * c
+
+
+# ============================================================
+# 1) Elegir tienda y clientes de esa tienda
+# ============================================================
+
+def select_store_and_customers(
+    df_amazon: pd.DataFrame,
+    max_customers: int = 30,
+    store_index: int = 0,
+    seed: int = 123,
+):
+    """
+    Selecciona una tienda (Store_Latitude, Store_Longitude) y luego hasta
+    max_customers clientes de esa misma tienda.
+
+    - store_index = 0 -> tienda con más pedidos.
+    - store_index = 1 -> segunda tienda con más pedidos, etc.
+    """
+
+    rng = np.random.default_rng(seed)
+
+    # Validar columnas necesarias
+    required_cols = ["Store_Latitude", "Store_Longitude"]
+    for col in required_cols:
+        if col not in df_amazon.columns:
+            raise ValueError(f"Falta la columna '{col}' en el dataset de Amazon.")
+
+    df = df_amazon.copy()
+
+    # Clave de tienda: redondeamos un poco para agrupar
+    df["store_key"] = (
+        df["Store_Latitude"].round(6).astype(str)
+        + "_"
+        + df["Store_Longitude"].round(6).astype(str)
     )
-    c = 2 * math.asin(math.sqrt(a))
-    return r * c
 
-
-def pick_store_by_rank(df: pd.DataFrame, rank: int) -> Tuple[float, float, pd.DataFrame]:
-    """
-    Agrupa por (Store_Latitude, Store_Longitude),
-    ordena por número de pedidos y devuelve la tienda de rango `rank` (0 = más pedidos).
-    """
-    if "Store_Latitude" not in df.columns or "Store_Longitude" not in df.columns:
-        raise ValueError("El dataset no tiene Store_Latitude / Store_Longitude.")
-
-    df = df.copy()
-    df["store_key"] = list(zip(df["Store_Latitude"], df["Store_Longitude"]))
-    counts = df.groupby("store_key").size().reset_index(name="n")
-    counts = counts.sort_values("n", ascending=False).reset_index(drop=True)
-
-    if len(counts) == 0:
+    # Contar pedidos por tienda
+    store_counts = df["store_key"].value_counts()
+    if store_counts.empty:
         raise ValueError("No se encontraron tiendas en el dataset.")
 
-    if rank < 0:
-        rank = 0
-    if rank >= len(counts):
-        rank = len(counts) - 1
+    stores_sorted = store_counts.index.tolist()
 
-    store_lat, store_lon = counts.loc[rank, "store_key"]
-    df_store = df[df["store_key"] == (store_lat, store_lon)].copy()
-    df_store = df_store.reset_index(drop=True)
-    return store_lat, store_lon, df_store
-
-
-def build_nodes_with_windows(
-    df_store: pd.DataFrame,
-    feature_cols,
-    target_col: str,
-    pipeline,
-    max_customers: int,
-    store_lat: float,
-    store_lon: float,
-    window_factor: float = 1.2,
-    service_time_min: float = 5.0,
-    seed: int = 0,
-) -> pd.DataFrame:
-    """
-    Construye los nodos (depósito + clientes) usando:
-      - Predicción de Delivery_Time (ML) para cada pedido
-      - Ventanas de tiempo basadas en Delivery_Time real (target_col)
-    """
-    df_store = df_store.copy()
-    n_orders = len(df_store)
-    if n_orders == 0:
-        raise ValueError(
-            "La tienda seleccionada no tiene pedidos en el conjunto de test."
+    if store_index < 0 or store_index >= len(stores_sorted):
+        print(
+            f"[ORACLE] WARN: store_index={store_index} fuera de rango "
+            f"(0..{len(stores_sorted)-1}). Se usa la tienda 0."
         )
+        store_index = 0
 
-    # Limitar a max_customers
-    if max_customers is None or max_customers <= 0:
-        max_customers = n_orders
-    max_customers = min(max_customers, n_orders)
+    chosen_key = stores_sorted[store_index]
+    n_orders_store = store_counts[chosen_key]
 
-    df_store = df_store.sample(n=max_customers, random_state=seed).reset_index(
-        drop=True
+    lat_str, lon_str = chosen_key.split("_")
+    store_lat = float(lat_str)
+    store_lon = float(lon_str)
+
+    df_store = df[df["store_key"] == chosen_key].copy().reset_index(drop=True)
+
+    print(
+        f"[ORACLE] Tienda elegida (index={store_index}): "
+        f"Store_Latitude={store_lat}, Store_Longitude={store_lon}, "
+        f"{n_orders_store} pedidos en total en el dataset."
     )
 
-    # --- Predicción del tiempo de entrega (modelo ML) por pedido ---
-    X = df_store[feature_cols].copy()
-    y_pred = pipeline.predict(X)
-    df_store["_pred_delivery_time"] = y_pred
+    # Elegir hasta max_customers pedidos de esa tienda
+    if len(df_store) > max_customers:
+        df_sample = df_store.sample(n=max_customers, random_state=seed).reset_index(drop=True)
+        print(f"[ORACLE] Muestreo de {max_customers} pedidos de esa tienda.")
+    else:
+        df_sample = df_store
+        print(
+            f"[ORACLE] La tienda tiene solo {len(df_store)} pedidos; "
+            f"se usan todos (max_customers={max_customers})."
+        )
 
-    # --- Ventanas de tiempo sintéticas basadas en Delivery_Time real ---
-    if target_col not in df_store.columns:
-        raise ValueError(f"target_col {target_col} no está en el dataset.")
-    df_store["_delivery_real"] = df_store[target_col].astype(float)
+    return df_sample, store_lat, store_lon
 
-    ready_times = []
-    due_times = []
-    service_times = []
 
-    for i in range(len(df_store)):
-        real_t = float(df_store.loc[i, "_delivery_real"])
-        if not math.isfinite(real_t) or real_t <= 0:
-            real_t = float(df_store["_delivery_real"].median())
-        ready = 0.0
-        due = real_t * window_factor  # ventana basada en Delivery_Time
-        ready_times.append(ready)
-        due_times.append(due)
-        service_times.append(service_time_min)
+# ============================================================
+# 2) Construir nodos (DEPOT + clientes de esa tienda)
+# ============================================================
 
-    df_store["_ready_time"] = ready_times
-    df_store["_due_time"] = due_times
-    df_store["_service_time"] = service_times
+def build_nodes_single_store(df_sample: pd.DataFrame, store_lat: float, store_lon: float) -> pd.DataFrame:
+    """
+    Construye tabla de nodos tipo 'amazon_nodes_demo.csv'.
 
-    # --- DataFrame de nodos: nodo 0 = depósito ---
+    Columnas:
+      - node_index (int): 0 = depósito, 1..N = clientes.
+      - is_depot (int): 1 si es depósito, 0 si cliente.
+      - order_id
+      - store_lat, store_lon
+      - drop_lat, drop_lon
+      - area, vehicle, weather, traffic, category
+      - delivery_time_dataset (Delivery_Time del CSV original)
+
+    Todos los clientes son de la MISMA tienda (store_lat, store_lon).
+    """
+
     rows = []
 
+    # DEPOT en índice 0
     rows.append(
         {
             "node_index": 0,
             "is_depot": 1,
-            "order_id": "",
+            "order_id": None,
             "store_lat": store_lat,
             "store_lon": store_lon,
-            "drop_lat": store_lat,
-            "drop_lon": store_lon,
-            "area": "",
-            "vehicle": "",
-            "weather": "",
-            "traffic": "",
-            "category": "",
+            "drop_lat": np.nan,
+            "drop_lon": np.nan,
+            "area": None,
+            "vehicle": None,
+            "weather": None,
+            "traffic": None,
+            "category": None,
             "delivery_time_dataset": 0.0,
-            "pred_delivery_time": 0.0,
-            "ready_time": 0.0,
-            "due_time": max(due_times) + 60.0,  # ventana amplia para depósito
-            "service_time": 0.0,
         }
     )
 
-    for i, row in df_store.iterrows():
+    # Clientes: 1..N
+    for i, row in df_sample.iterrows():
+        node_idx = i + 1
         rows.append(
             {
-                "node_index": i + 1,
+                "node_index": node_idx,
                 "is_depot": 0,
-                "order_id": str(row.get("Order_ID", "")),
-                "store_lat": float(row["Store_Latitude"]),
-                "store_lon": float(row["Store_Longitude"]),
-                "drop_lat": float(row["Drop_Latitude"]),
-                "drop_lon": float(row["Drop_Longitude"]),
-                "area": str(row.get("Area", "")),
-                "vehicle": str(row.get("Vehicle", "")),
-                "weather": str(row.get("Weather", "")),
-                "traffic": str(row.get("Traffic", "")),
-                "category": str(row.get("Category", "")),
-                "delivery_time_dataset": float(row["_delivery_real"]),
-                "pred_delivery_time": float(row["_pred_delivery_time"]),
-                "ready_time": float(row["_ready_time"]),
-                "due_time": float(row["_due_time"]),
-                "service_time": float(row["_service_time"]),
+                "order_id": row.get("Order_ID", None),
+                "store_lat": store_lat,
+                "store_lon": store_lon,
+                "drop_lat": row.get("Drop_Latitude", np.nan),
+                "drop_lon": row.get("Drop_Longitude", np.nan),
+                "area": row.get("Area", None),
+                "vehicle": row.get("Vehicle", None),
+                "weather": row.get("Weather", None),
+                "traffic": row.get("Traffic", None),
+                "category": row.get("Category", None),
+                "delivery_time_dataset": float(row.get("Delivery_Time", 0.0)),
             }
         )
 
@@ -266,153 +168,130 @@ def build_nodes_with_windows(
     return nodes_df
 
 
-def build_time_matrix(nodes_df: pd.DataFrame) -> np.ndarray:
+# ============================================================
+# 3) Construir matriz de tiempos (geométrica)
+# ============================================================
+
+def build_time_matrix(nodes_df: pd.DataFrame, speed_kmh: float = 40.0) -> pd.DataFrame:
     """
-    Matriz M_time:
-      - Usa distancias geográficas entre nodos
-      - Escala usando el tiempo de entrega predicho por el modelo (pred_delivery_time)
-        para capturar clima, tráfico, área, vehículo, etc.
+    Construye una matriz de tiempos (minutos) basada en distancia geométrica,
+    usando una velocidad promedio speed_kmh.
+
+    - Index y columnas: node_index (0=depot, 1..N clientes).
     """
-    coords = list(zip(nodes_df["drop_lat"], nodes_df["drop_lon"]))
-    n = len(coords)
+
+    if "node_index" not in nodes_df.columns:
+        raise ValueError("nodes_df debe tener columna 'node_index'.")
+
+    # Para cada nodo, elegimos la posición para los arcos:
+    # - Depósito: (store_lat, store_lon)
+    # - Cliente: (drop_lat, drop_lon)
+    node_indices = nodes_df["node_index"].tolist()
+    lat_array = []
+    lon_array = []
+
+    for _, row in nodes_df.iterrows():
+        if row["is_depot"] == 1:
+            lat_array.append(float(row["store_lat"]))
+            lon_array.append(float(row["store_lon"]))
+        else:
+            lat_array.append(float(row["drop_lat"]))
+            lon_array.append(float(row["drop_lon"]))
+
+    lat_array = np.array(lat_array)
+    lon_array = np.array(lon_array)
+    n = len(node_indices)
+
+    # Matriz de tiempos en minutos
     M = np.zeros((n, n), dtype=float)
-
-    store_lat = float(nodes_df.loc[0, "store_lat"])
-    store_lon = float(nodes_df.loc[0, "store_lon"])
-
-    # Distancia del depósito a cada cliente
-    dist_store = []
-    for i in range(n):
-        lat_i, lon_i = coords[i]
-        d = haversine_km(store_lat, store_lon, lat_i, lon_i)
-        dist_store.append(d)
-    dist_store = np.array(dist_store)
-
-    pred_times = nodes_df["pred_delivery_time"].values.astype(float)
-    eps = 1e-3
 
     for i in range(n):
         for j in range(n):
             if i == j:
                 M[i, j] = 0.0
             else:
-                lat_i, lon_i = coords[i]
-                lat_j, lon_j = coords[j]
-                d_ij = haversine_km(lat_i, lon_i, lat_j, lon_j)
+                d_km = haversine_km(lat_array[i], lon_array[i], lat_array[j], lon_array[j])
+                time_hours = d_km / speed_kmh
+                time_minutes = time_hours * 60.0
+                M[i, j] = time_minutes
 
-                if j == 0:
-                    # vuelta al depósito ~ mitad del tiempo de entrega del cliente i
-                    M[i, j] = max(pred_times[i], 1.0) * 0.5
-                elif i == 0:
-                    # salida del depósito hacia j ~ tiempo de entrega individual de j
-                    M[i, j] = max(pred_times[j], 1.0)
-                else:
-                    # arco i->j escalado por la "velocidad efectiva" asociada a j
-                    base = dist_store[j]
-                    if base < eps:
-                        base = eps
-                    t_per_km = max(pred_times[j], 1.0) / base
-                    M[i, j] = t_per_km * d_ij
+    df_M = pd.DataFrame(M, index=node_indices, columns=node_indices)
+    return df_M
 
-    return M
 
+# ============================================================
+# main()
+# ============================================================
 
 def main():
     parser = argparse.ArgumentParser(
         description=(
-            "Genera nodos + matriz de tiempos para Amazon "
-            "usando ventanas de tiempo sintéticas basadas en Delivery_Time."
+            "Construye una instancia de VRP de Amazon para UNA tienda: "
+            "amazon_nodes_demo.csv + amazon_time_matrix_demo.csv"
         )
     )
     parser.add_argument(
-        "--data-dir",
+        "--amazon-csv",
         type=str,
         required=True,
-        help="Directorio con amazon_train/val/test y el modelo entrenado (por ejemplo out/amazon).",
+        help="Ruta al dataset original de Amazon (por ejemplo data\\amazon\\amazon_delivery.csv)",
     )
     parser.add_argument(
         "--out-dir",
         type=str,
         required=True,
-        help="Directorio de salida donde se guardarán amazon_nodes_demo.csv y amazon_time_matrix_demo.csv.",
+        help="Carpeta de salida donde se guardarán los archivos de nodos y matriz.",
     )
     parser.add_argument(
         "--max-customers",
         type=int,
         default=30,
-        help="Número máximo de clientes (pedidos) a muestrear para la instancia.",
+        help="Máximo de clientes/pedidos de la tienda seleccionada (por defecto 30).",
     )
     parser.add_argument(
         "--store-index",
         type=int,
         default=0,
-        help="Índice de la tienda según número de pedidos (0 = la que tiene más).",
+        help="0 = tienda con más pedidos, 1 = segunda tienda, etc.",
     )
     parser.add_argument(
         "--seed",
         type=int,
         default=123,
-        help="Semilla aleatoria para el muestreo de pedidos.",
+        help="Semilla aleatoria para muestreo de pedidos.",
     )
-
     args = parser.parse_args()
 
-    data_dir = Path(args.data_dir)
+    amazon_csv = Path(args.amazon_csv)
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"[TIME_ORACLE] Leyendo test + modelo desde: {data_dir}")
-    df_test, pipeline, feature_cols, target_col = load_data_and_model(data_dir)
+    print(f"[ORACLE] Leyendo dataset de Amazon desde: {amazon_csv}")
+    df_amazon = pd.read_csv(amazon_csv)
 
-    print(
-        f"[TIME_ORACLE] Seleccionando tienda con store_index={args.store_index} "
-        f"(0 = la de más pedidos)"
-    )
-    store_lat, store_lon, df_store = pick_store_by_rank(df_test, args.store_index)
-    print(
-        f"[TIME_ORACLE] Tienda elegida: store_lat={store_lat}, "
-        f"store_lon={store_lon}, num_pedidos={len(df_store)}"
-    )
-
-    nodes_df = build_nodes_with_windows(
-        df_store=df_store,
-        feature_cols=feature_cols,
-        target_col=target_col,
-        pipeline=pipeline,
+    # 1) Elegir tienda y clientes de esa tienda
+    df_sample, store_lat, store_lon = select_store_and_customers(
+        df_amazon=df_amazon,
         max_customers=args.max_customers,
-        store_lat=store_lat,
-        store_lon=store_lon,
-        window_factor=1.2,
-        service_time_min=5.0,
+        store_index=args.store_index,
         seed=args.seed,
     )
 
-    print(f"[TIME_ORACLE] Nodos generados: {len(nodes_df)} (incluye depósito)")
+    print(f"[ORACLE] Instancia con {len(df_sample)} clientes de una misma tienda.")
+
+    # 2) Construir nodos (DEPOT + clientes)
+    nodes_df = build_nodes_single_store(df_sample, store_lat, store_lon)
     nodes_path = out_dir / "amazon_nodes_demo.csv"
     nodes_df.to_csv(nodes_path, index=False)
-    print(f"[TIME_ORACLE] Nodos guardados en: {nodes_path}")
+    print(f"[ORACLE] Nodos guardados en: {nodes_path}")
 
-    M_time = build_time_matrix(nodes_df)
-    mat_path = out_dir / "amazon_time_matrix_demo.csv"
-    df_M = pd.DataFrame(
-        M_time, index=nodes_df["node_index"], columns=nodes_df["node_index"]
-    )
-    df_M.to_csv(mat_path)
-    print(f"[TIME_ORACLE] Matriz de tiempos guardada en: {mat_path}")
+    # 3) Construir matriz de tiempos (geométrica)
+    M_df = build_time_matrix(nodes_df, speed_kmh=40.0)
+    matrix_path = out_dir / "amazon_time_matrix_demo.csv"
+    M_df.to_csv(matrix_path, index=True)
+    print(f"[ORACLE] Matriz de tiempos guardada en: {matrix_path}")
 
-    meta = {
-        "store_lat": float(store_lat),
-        "store_lon": float(store_lon),
-        "max_customers": int(args.max_customers),
-        "store_index": int(args.store_index),
-        "seed": int(args.seed),
-        "window_factor": 1.2,
-        "service_time_min": 5.0,
-    }
-    meta_path = out_dir / "amazon_oracle_meta.json"
-    meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    print(f"[TIME_ORACLE] Meta info guardada en: {meta_path}")
-    print("[TIME_ORACLE] Listo ✅")
+    print("[ORACLE] Listo ✅")
 
 
 if __name__ == "__main__":

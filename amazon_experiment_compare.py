@@ -1,499 +1,664 @@
 import argparse
-import copy
 import json
 import math
-import time as _time
+import time
 from pathlib import Path
+from typing import Dict, List, Sequence, Tuple
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import matplotlib.pyplot as plt
 
 
-# ---------------------------------------------------------
-# Utilidades de carga de nodos y matrices
-# ---------------------------------------------------------
+# -----------------------------
+# Utilidades generales
+# -----------------------------
+
+
+def ensure_dir(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+
+
+def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Distancia en km entre dos puntos (lat, lon)."""
+    R = 6371.0
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(
+        dlambda / 2
+    ) ** 2
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+    return R * c
+
+
+# -----------------------------
+# Carga de datos
+# -----------------------------
 
 
 def load_nodes(nodes_csv: Path) -> pd.DataFrame:
     """
-    Carga el CSV de nodos generado por amazon_time_oracle.py
-    y lo normaliza a un formato estándar con:
-    - node_index
-    - is_depot
-    - order_id (si existe)
-    - lat_plot, lon_plot (solo para visualización)
-    - delivery_time_dataset (si existe)
+    Lee el CSV de nodos generado por amazon_time_oracle.py y construye columnas lat/lon.
+    Espera columnas:
+      - node_index
+      - is_depot (1 o 0)
+      - store_lat, store_lon
+      - drop_lat, drop_lon
+      - delivery_time_dataset (tiempo real del dataset, minutos)
     """
     df = pd.read_csv(nodes_csv)
-    cols_lower = {c.lower(): c for c in df.columns}
 
-    def has(col_name: str) -> bool:
-        return col_name in cols_lower
+    required = {
+        "node_index",
+        "is_depot",
+        "store_lat",
+        "store_lon",
+        "drop_lat",
+        "drop_lon",
+        "delivery_time_dataset",
+    }
+    missing = required.difference(df.columns)
+    if missing:
+        raise ValueError(
+            f"Faltan columnas requeridas en {nodes_csv}: {sorted(missing)}"
+        )
 
-    def col(col_name: str, default=None):
-        return cols_lower.get(col_name, default)
-
-    # --------------------------
-    # node_index e is_depot
-    # --------------------------
-    if has("node_index"):
-        node_index_col = col("node_index")
-    else:
-        # Si no existe, creamos node_index y una columna is_depot básica
-        df.insert(0, "node_index", range(len(df)))
-        node_index_col = "node_index"
-        if "is_depot" not in df.columns:
-            is_depot = np.zeros(len(df), dtype=int)
-            if has("type"):
-                tcol = col("type")
-                is_depot |= (df[tcol].astype(str).str.upper() == "DEPOT").astype(int)
-            if has("order_id"):
-                ocol = col("order_id")
-                is_depot |= df[ocol].isna().astype(int)
-            if is_depot.sum() == 0:
-                is_depot[0] = 1
-            df["is_depot"] = is_depot
-
-    if has("is_depot"):
-        is_depot_col = col("is_depot")
-    else:
-        is_depot_col = "is_depot"
-        df[is_depot_col] = 0
-        df.loc[0, is_depot_col] = 1
-
-    # --------------------------
-    # order_id (si existe)
-    # --------------------------
-    order_col = None
-    for cand in ["order_id", "orderid", "order_id_str"]:
-        if has(cand):
-            order_col = col(cand)
-            break
-    if order_col is None and "Order_ID" in df.columns:
-        order_col = "Order_ID"
-        df["order_id"] = df[order_col].astype(str)
-        order_col = "order_id"
-
-    # --------------------------
-    # Coordenadas (store/drop)
-    # --------------------------
-    store_lat_col = col("store_lat")
-    store_lon_col = col("store_lon")
-    drop_lat_col = col("drop_lat")
-    drop_lon_col = col("drop_lon")
-
-    if store_lat_col is None and has("lat"):
-        store_lat_col = col("lat")
-        store_lon_col = col("lon")
-    if drop_lat_col is None and has("lat"):
-        drop_lat_col = col("lat")
-        drop_lon_col = col("lon")
-
-    n = len(df)
-    lat_plot = np.zeros(n)
-    lon_plot = np.zeros(n)
-
-    for i, row in df.iterrows():
-        is_dep = bool(row[is_depot_col])
-        if is_dep:
-            lat = None
-            lon = None
-            if store_lat_col is not None:
-                lat = row[store_lat_col]
-                lon = row[store_lon_col]
-            if (lat is None or pd.isna(lat)) and drop_lat_col is not None:
-                lat = row[drop_lat_col]
-                lon = row[drop_lon_col]
-        else:
-            lat = None
-            lon = None
-            if drop_lat_col is not None:
-                lat = row[drop_lat_col]
-                lon = row[drop_lon_col]
-            if (lat is None or pd.isna(lat)) and store_lat_col is not None:
-                lat = row[store_lat_col]
-                lon = row[store_lon_col]
-        lat_plot[i] = float(lat)
-        lon_plot[i] = float(lon)
-
-    df["lat_plot"] = lat_plot
-    df["lon_plot"] = lon_plot
-
-    # --------------------------
-    # delivery_time_dataset
-    # --------------------------
-    if not has("delivery_time_dataset"):
-        if "Delivery_Time" in df.columns:
-            df["delivery_time_dataset"] = df["Delivery_Time"]
-        else:
-            df["delivery_time_dataset"] = np.nan
-
-    # Normalizar nombres importantes
-    df.rename(
-        columns={
-            node_index_col: "node_index",
-            is_depot_col: "is_depot",
-        },
-        inplace=True,
-    )
-    if order_col is not None and order_col != "order_id":
-        df.rename(columns={order_col: "order_id"}, inplace=True)
-
-    # Ordenar por node_index y forzar consecutivos 0..n-1
     df = df.sort_values("node_index").reset_index(drop=True)
-    df["node_index"] = np.arange(len(df))
+
+    # Construimos columnas lat/lon coherentes con el depósito y clientes
+    lats = []
+    lons = []
+    for _, row in df.iterrows():
+        if int(row["is_depot"]) == 1:
+            lats.append(float(row["store_lat"]))
+            lons.append(float(row["store_lon"]))
+        else:
+            lats.append(float(row["drop_lat"]))
+            lons.append(float(row["drop_lon"]))
+
+    df["lat"] = lats
+    df["lon"] = lons
+
     return df
 
 
-def load_time_matrix_np(matrix_csv: Path):
+def load_time_matrix_np(
+    matrix_csv: Path, node_indices: Sequence[int]
+) -> Tuple[np.ndarray, List[int]]:
     """
-    Carga la matriz de tiempos M desde CSV y devuelve:
-    - M: numpy.ndarray (N x N)
-    - labels: [0, 1, ..., N-1]  (ignoramos los nombres de filas/columnas del CSV)
-    Esto evita el error de KeyError por desajuste de etiquetas.
+    Lee la matriz de tiempos desde CSV y la reordena según node_indices.
+    El CSV debe tener índices y columnas con los mismos node_index
+    (aunque estén como string, aquí los convertimos a int).
     """
     df_M = pd.read_csv(matrix_csv, index_col=0)
-    M = df_M.to_numpy(dtype=float)
-    n = M.shape[0]
-    labels = list(range(n))
+
+    # Intentar convertir índice y columnas a int (para arreglar '0','1',... vs 0,1,...)
+    try:
+        df_M.index = df_M.index.astype(int)
+        df_M.columns = df_M.columns.astype(int)
+    except Exception:
+        # Si no se puede, dejamos como está
+        pass
+
+    # Comprobación amigable
+    missing_idx = set(node_indices).difference(df_M.index)
+    if missing_idx:
+        raise ValueError(
+            f"La matriz {matrix_csv} no contiene todos los node_index requeridos.\n"
+            f"Faltan: {sorted(missing_idx)}\n"
+            f"Índices disponibles en la matriz: {list(df_M.index)}"
+        )
+
+    df_M = df_M.loc[node_indices, node_indices]
+    M = df_M.values.astype(float)
+    labels = list(node_indices)
     return M, labels
 
 
-# ---------------------------------------------------------
-# Métricas geométricas y matrices de distancia
-# ---------------------------------------------------------
-
-
-def haversine_km(lat1, lon1, lat2, lon2):
-    R = 6371.0
-    phi1 = np.radians(lat1)
-    phi2 = np.radians(lat2)
-    dphi = phi2 - phi1
-    dlambda = np.radians(lon2 - lon1)
-    a = np.sin(dphi / 2.0) ** 2 + np.cos(phi1) * np.cos(phi2) * np.sin(dlambda / 2.0) ** 2
-    c = 2 * np.arctan2(np.sqrt(a), np.sqrt(1 - a))
-    return R * c
-
-
-def build_distance_matrix(nodes_df: pd.DataFrame) -> np.ndarray:
-    lat = nodes_df["lat_plot"].to_numpy()
-    lon = nodes_df["lon_plot"].to_numpy()
-    n = len(nodes_df)
-    dist = np.zeros((n, n), dtype=float)
+def build_distance_matrix_from_nodes(df_nodes: pd.DataFrame) -> np.ndarray:
+    """Construye una matriz de distancias geométricas (km) usando lat/lon."""
+    df_nodes = df_nodes.sort_values("node_index").reset_index(drop=True)
+    lats = df_nodes["lat"].to_list()
+    lons = df_nodes["lon"].to_list()
+    n = len(lats)
+    M = np.zeros((n, n), dtype=float)
     for i in range(n):
-        dist[i, :] = haversine_km(lat[i], lon[i], lat, lon)
+        for j in range(n):
+            if i == j:
+                continue
+            M[i, j] = haversine_km(lats[i], lons[i], lats[j], lons[j])
+    return M
+
+
+# -----------------------------
+# Jitter solo para visualización
+# -----------------------------
+
+
+def build_jitter_map(
+    df_nodes: pd.DataFrame,
+    jitter_radius_deg: float = 0.004,
+    seed: int = 42,
+) -> Dict[int, Tuple[float, float]]:
+    """
+    Genera un mapa node_index -> (lon_j, lat_j) aplicando jitter SOLO a nodos con misma ubicación.
+    Si en un grupo hay k nodos con la misma (lat, lon), se deja 1 sin jitter y se desplazan los otros k-1.
+    """
+    rng = np.random.RandomState(seed)
+    coord_groups: Dict[Tuple[float, float], List[int]] = {}
+
+    for _, row in df_nodes.iterrows():
+        idx = int(row["node_index"])
+        lat = float(row["lat"])
+        lon = float(row["lon"])
+        key = (round(lat, 6), round(lon, 6))  # redondeo para agrupar mejor
+        coord_groups.setdefault(key, []).append(idx)
+
+    jitter_map: Dict[int, Tuple[float, float]] = {}
+    for (lat, lon), idxs in coord_groups.items():
+        if len(idxs) == 1:
+            jitter_map[idxs[0]] = (lon, lat)
+        else:
+            # Dejar el primero sin jitter
+            jitter_map[idxs[0]] = (lon, lat)
+            # Aplicar jitter más grande a los restantes
+            for node_idx in idxs[1:]:
+                angle = rng.uniform(0, 2 * math.pi)
+                radius = rng.uniform(0, jitter_radius_deg)
+                dlat = radius * math.sin(angle)
+                dlon = radius * math.cos(angle)
+                jitter_map[node_idx] = (lon + dlon, lat + dlat)
+
+    return jitter_map
+
+
+# -----------------------------
+# Representación de soluciones
+# -----------------------------
+
+
+def build_baseline_routes(df_nodes: pd.DataFrame) -> List[List[int]]:
+    """
+    Solución base "real": cada cliente es un vehículo distinto (una entrega individual).
+    Representamos rutas como listas de clientes (sin incluir el depósito 0).
+    """
+    df_nodes = df_nodes.sort_values("node_index").reset_index(drop=True)
+    customers = df_nodes[df_nodes["is_depot"] == 0]["node_index"].astype(int).tolist()
+    routes = [[c] for c in customers]
+    return routes
+
+
+def flatten_routes(routes: List[List[int]]) -> List[int]:
+    return [c for r in routes for c in r]
+
+
+def check_feasibility(
+    routes: List[List[int]], customers: Sequence[int], max_stops: int
+) -> None:
+    """Verifica que todos los clientes aparecen exactamente una vez y que se respeta max_stops."""
+    flat = flatten_routes(routes)
+    flat_sorted = sorted(flat)
+    cust_sorted = sorted(customers)
+    if flat_sorted != cust_sorted:
+        raise ValueError(
+            f"La solución no cubre correctamente a los clientes. "
+            f"Esperado={cust_sorted}, obtenido={flat_sorted}"
+        )
+    for r in routes:
+        if len(r) > max_stops:
+            raise ValueError(
+                f"Ruta con demasiados clientes: {len(r)} > max_stops={max_stops}"
+            )
+
+
+def build_initial_routes(
+    customers: Sequence[int],
+    max_stops: int,
+    rng: np.random.RandomState,
+) -> List[List[int]]:
+    """
+    Construye una solución inicial simple dividiendo la lista de clientes en bloques de tamaño max_stops.
+    """
+    customers = list(customers)
+    rng.shuffle(customers)
+    routes: List[List[int]] = []
+    for i in range(0, len(customers), max_stops):
+        routes.append(customers[i : i + max_stops])
+    return routes
+
+
+# -----------------------------
+# Cálculo de costes
+# -----------------------------
+
+
+def route_distance_km(route: List[int], M_dist: np.ndarray) -> float:
+    if not route:
+        return 0.0
+    dist = 0.0
+    prev = 0
+    for c in route:
+        dist += M_dist[prev, c]
+        prev = c
+    dist += M_dist[prev, 0]
     return dist
 
 
-# ---------------------------------------------------------
-# Representación de rutas y evaluación
-# ---------------------------------------------------------
-
-
-def compute_route_distance(route, dist_mat):
-    d = 0.0
-    for i in range(len(route) - 1):
-        d += dist_mat[route[i], route[i + 1]]
-    return d
-
-
-def compute_route_time(route, time_mat):
-    if time_mat is None:
+def route_time_M(route: List[int], M_time: np.ndarray) -> float:
+    if not route:
         return 0.0
     t = 0.0
-    for i in range(len(route) - 1):
-        t += time_mat[route[i], route[i + 1]]
+    prev = 0
+    for c in route:
+        t += M_time[prev, c]
+        prev = c
+    t += M_time[prev, 0]
     return t
 
 
-def evaluate_routes(routes, dist_mat, time_mat=None):
+def compute_solution_metrics(
+    routes: List[List[int]],
+    M_dist: np.ndarray,
+    M_time: np.ndarray,
+    max_stops: int,
+) -> Tuple[float, float, float, float, float, int]:
     """
     Devuelve:
-    - num_vehicles: cantidad de rutas con al menos un cliente
-    - total_distance_km
-    - total_time (si time_mat is not None)
+      - total_distance_km
+      - total_time_M
+      - avg_distance_per_customer
+      - avg_time_M_per_customer
+      - cost_scalar (para la ALNS)
+      - num_vehicles
     """
-    non_trivial_routes = [r for r in routes if len(r) > 2]
-    num_vehicles = len(non_trivial_routes)
+    customers = flatten_routes(routes)
+    n_cust = len(customers)
+    num_vehicles = len(routes)
+
     total_dist = 0.0
     total_time = 0.0
-    for r in non_trivial_routes:
-        total_dist += compute_route_distance(r, dist_mat)
-        if time_mat is not None:
-            total_time += compute_route_time(r, time_mat)
-    return num_vehicles, total_dist, total_time
+    for r in routes:
+        if len(r) > max_stops:
+            # Penalización fuerte si se viola la capacidad
+            return (
+                1e12,
+                1e12,
+                1e12,
+                1e12,
+                1e15,
+                num_vehicles,
+            )
+        total_dist += route_distance_km(r, M_dist)
+        total_time += route_time_M(r, M_time)
+
+    if n_cust > 0:
+        avg_dist = total_dist / n_cust
+        avg_time = total_time / n_cust
+    else:
+        avg_dist = 0.0
+        avg_time = 0.0
+
+    # Jerarquía: 1) num_vehicles, 2) distancia, 3) tiempo
+    cost_scalar = num_vehicles * 1e6 + total_dist * 1e3 + total_time
+
+    return total_dist, total_time, avg_dist, avg_time, cost_scalar, num_vehicles
 
 
-def scalar_cost(num_vehicles, total_dist, total_time, w_veh=1e6, w_dist=1e3, w_time=1.0):
+# -----------------------------
+# Operadores ALNS (multi-ruta)
+# -----------------------------
+
+
+def random_removal(
+    routes: List[List[int]],
+    q: int,
+    rng: np.random.RandomState,
+) -> Tuple[List[List[int]], List[int]]:
+    """Elimina q clientes al azar de las rutas."""
+    customers = flatten_routes(routes)
+    if q >= len(customers):
+        q = len(customers) - 1
+    removed = rng.choice(customers, size=q, replace=False).tolist()
+    removed_set = set(removed)
+    new_routes: List[List[int]] = []
+    for r in routes:
+        nr = [c for c in r if c not in removed_set]
+        if nr:
+            new_routes.append(nr)
+    return new_routes, removed
+
+
+def worst_removal(
+    routes: List[List[int]],
+    M_time: np.ndarray,
+    q: int,
+    rng: np.random.RandomState,
+) -> Tuple[List[List[int]], List[int]]:
+    """Elimina los q clientes con peor contribución de coste (aproximada) según M_time."""
+    contribs: List[Tuple[float, int]] = []  # (delta, customer)
+    for r in routes:
+        if not r:
+            continue
+        prev = 0
+        for i, c in enumerate(r):
+            nxt = r[i + 1] if i + 1 < len(r) else 0
+            t_orig = M_time[prev, c] + M_time[c, nxt]
+            t_new = M_time[prev, nxt]
+            delta = t_orig - t_new
+            contribs.append((delta, c))
+            prev = c
+
+    if not contribs:
+        return routes, []
+
+    contribs.sort(reverse=True, key=lambda x: x[0])
+    top = contribs[: min(q, len(contribs))]
+    removed = [c for _, c in top]
+    removed_set = set(removed)
+
+    new_routes: List[List[int]] = []
+    for r in routes:
+        nr = [c for c in r if c not in removed_set]
+        if nr:
+            new_routes.append(nr)
+
+    rng.shuffle(removed)
+    return new_routes, removed
+
+
+def greedy_insert(
+    routes: List[List[int]],
+    removed: List[int],
+    M_time: np.ndarray,
+    max_stops: int,
+    rng: np.random.RandomState,
+) -> List[List[int]]:
     """
-    Costo escalar para Simulated Annealing.
-    Jerarquía aproximada:
-    1) vehículos (peso enorme)
-    2) distancia (peso grande)
-    3) tiempo (peso normal)
+    Inserta de forma codiciosa los clientes eliminados, tratando de minimizar incremento de tiempo.
+    Siempre reinsertamos TODOS los clientes (no se permite dejarlos fuera).
     """
-    return w_veh * num_vehicles + w_dist * total_dist + w_time * total_time
+    routes = [list(r) for r in routes]
+    removed = list(removed)
+    rng.shuffle(removed)
 
+    for c in removed:
+        best_inc = None
+        best_pos = None  # (route_idx, insert_pos)
+        for ridx, r in enumerate(routes):
+            if len(r) >= max_stops:
+                continue
+            for pos in range(len(r) + 1):
+                if len(r) == 0:
+                    inc = M_time[0, c] + M_time[c, 0] - M_time[0, 0]
+                else:
+                    prev = 0 if pos == 0 else r[pos - 1]
+                    nxt = 0 if pos == len(r) else r[pos]
+                    inc = M_time[prev, c] + M_time[c, nxt] - M_time[prev, nxt]
+                if best_inc is None or inc < best_inc:
+                    best_inc = inc
+                    best_pos = (ridx, pos)
+        new_route_inc = M_time[0, c] + M_time[c, 0]
+        if best_inc is None or new_route_inc < best_inc:
+            routes.append([c])
+        else:
+            ridx, pos = best_pos
+            routes[ridx].insert(pos, c)
 
-# ---------------------------------------------------------
-# Construcción de soluciones iniciales y movimientos
-# ---------------------------------------------------------
-
-
-def build_initial_routes_nn(dist_mat, max_stops, rng):
-    """
-    Construye rutas iniciales tipo VRP con Nearest Neighbor:
-      - Depósito = nodo 0.
-      - Cada vehículo visita como máx. max_stops clientes.
-    """
-    n = dist_mat.shape[0]
-    customers = list(range(1, n))  # nodos 1..N-1 son clientes
-    routes = []
-    while customers:
-        route = [0]
-        while customers and (len(route) - 1) < max_stops:
-            current = route[-1]
-            best_c = None
-            best_d = float("inf")
-            for c in customers:
-                d = dist_mat[current, c]
-                if d < best_d:
-                    best_d = d
-                    best_c = c
-            route.append(best_c)
-            customers.remove(best_c)
-        route.append(0)
-        routes.append(route)
     return routes
 
 
-def two_opt_single_route(route, dist_mat):
-    """
-    2-opt determinista (best-improvement) sobre una sola ruta.
-    La ruta incluye depósito al inicio y final.
-    """
-    best_route = route
-    best_delta = 0.0
+def two_opt_route(route: List[int], M_dist: np.ndarray) -> List[int]:
+    """Aplica 2-opt a una ruta (en espacio de clientes, depot=0 implícito)."""
+    if len(route) < 3:
+        return route
+    best = route
     improved = True
-    n = len(route)
     while improved:
         improved = False
-        for i in range(1, n - 2):
-            for k in range(i + 1, n - 1):
-                a, b = route[i - 1], route[i]
-                c, d = route[k], route[k + 1]
-                old = dist_mat[a, b] + dist_mat[c, d]
-                new = dist_mat[a, c] + dist_mat[b, d]
-                delta = new - old
-                if delta < best_delta - 1e-9:
-                    best_delta = delta
-                    best_route = route[:i] + route[i : k + 1][::-1] + route[k + 1 :]
+        for i in range(len(best) - 2):
+            for j in range(i + 1, len(best) - 1):
+                a = 0 if i == 0 else best[i]
+                b = best[i + 1]
+                c = best[j]
+                d = 0 if j == len(best) - 1 else best[j + 1]
+                before = M_dist[a, b] + M_dist[c, d]
+                after = M_dist[a, c] + M_dist[b, d]
+                gain = before - after
+                if gain > 1e-6:
+                    best = best[: i + 1] + best[i + 1 : j + 1][::-1] + best[j + 1 :]
                     improved = True
-        route = best_route
-    return best_route
+                    break
+            if improved:
+                break
+    return best
 
 
-def relocate_move(routes, dist_mat, max_stops, rng):
+# -----------------------------
+# ALNS multi-vehículo
+# -----------------------------
+
+
+def alns_multi(
+    customers: Sequence[int],
+    M_dist: np.ndarray,
+    M_time: np.ndarray,
+    max_stops: int,
+    time_limit_s: float,
+    rng: np.random.RandomState,
+    initial_routes: List[List[int]] | None = None,
+) -> Tuple[List[List[int]], Dict[str, float]]:
     """
-    Movimiento de reubicación (Relocate):
-    - Toma un cliente de una ruta
-    - Lo inserta en otra ruta (o la misma) mientras no se supere max_stops
+    ALNS multi-vehículo simple con operadores random_removal, worst_removal y greedy_insert + 2-opt.
+    Minimiza jerárquicamente: num_vehículos, distancia, tiempo.
     """
-    customer_positions = []
-    for r_idx, r in enumerate(routes):
-        for pos in range(1, len(r) - 1):
-            customer_positions.append((r_idx, pos))
+    if not customers:
+        return [], {
+            "total_distance_km": 0.0,
+            "total_time_M": 0.0,
+            "avg_distance_per_customer": 0.0,
+            "avg_time_M_per_customer": 0.0,
+            "num_vehicles": 0,
+            "runtime_s": 0.0,
+        }
 
-    if not customer_positions:
-        return routes
+    customers = list(customers)
 
-    from_r_idx, from_pos = rng.choice(customer_positions)
-    node = routes[from_r_idx][from_pos]
-
-    candidate_routes = list(range(len(routes)))
-    rng.shuffle(candidate_routes)
-
-    for to_r_idx in candidate_routes:
-        r = routes[to_r_idx]
-        cust_count = len(r) - 2
-        if to_r_idx != from_r_idx and cust_count >= max_stops:
-            continue
-
-        for insert_pos in range(1, len(r)):  # antes del depósito final
-            new_routes = copy.deepcopy(routes)
-            removed = new_routes[from_r_idx].pop(from_pos)
-            assert removed == node
-            if from_r_idx == to_r_idx and from_pos < insert_pos:
-                insert_pos -= 1
-            new_routes[to_r_idx].insert(insert_pos, node)
-            return new_routes
-
-    return routes
-
-
-# ---------------------------------------------------------
-# ALNS simplificado con SA
-# ---------------------------------------------------------
-
-
-def alns_vrp(
-    dist_mat,
-    time_mat,
-    max_stops,
-    iters=2000,
-    time_limit_s=15.0,
-    seed=0,
-    w_veh=1e6,
-    w_dist=1e3,
-    w_time=1.0,
-    start_routes=None,
-):
-    rng = np.random.default_rng(seed)
-    np.random.seed(seed)
-    import random as _rnd
-
-    _rnd.seed(seed)
-
-    if start_routes is None:
-        routes = build_initial_routes_nn(dist_mat, max_stops, rng)
+    if initial_routes is not None:
+        seen = set(flatten_routes(initial_routes))
+        missing = [c for c in customers if c not in seen]
+        routes = [list(r) for r in initial_routes if r]
+        if missing:
+            routes = greedy_insert(routes, missing, M_time, max_stops, rng)
     else:
-        routes = [list(r) for r in start_routes]
+        routes = build_initial_routes(customers, max_stops, rng)
 
-    nveh, dist_tot, time_tot = evaluate_routes(routes, dist_mat, time_mat)
+    (
+        total_dist,
+        total_time,
+        avg_dist,
+        avg_time,
+        cost_scalar,
+        num_vehicles,
+    ) = compute_solution_metrics(routes, M_dist, M_time, max_stops)
+
     best_routes = [list(r) for r in routes]
-    best_tuple = (nveh, dist_tot, time_tot)
-    best_scalar = scalar_cost(nveh, dist_tot, time_tot, w_veh, w_dist, w_time)
+    best_cost = cost_scalar
+    best_metrics = {
+        "total_distance_km": total_dist,
+        "total_time_M": total_time,
+        "avg_distance_per_customer": avg_dist,
+        "avg_time_M_per_customer": avg_time,
+        "num_vehicles": num_vehicles,
+    }
 
     current_routes = [list(r) for r in routes]
-    current_tuple = best_tuple
-    current_scalar = best_scalar
+    current_cost = cost_scalar
 
+    t0 = time.perf_counter()
     T0 = 1.0
     T_min = 1e-3
-    alpha = 0.995
 
-    t_start = _time.time()
-    it = 0
-    while it < iters and (_time.time() - t_start) < time_limit_s:
-        it += 1
-        op = "relocate" if rng.random() < 0.6 else "two_opt"
-        cand_routes = copy.deepcopy(current_routes)
+    while True:
+        elapsed = time.perf_counter() - t0
+        if elapsed >= time_limit_s:
+            break
+        frac = elapsed / max(time_limit_s, 1e-9)
+        T = max(T_min, T0 * (1.0 - frac))
 
-        if op == "relocate":
-            cand_routes = relocate_move(cand_routes, dist_mat, max_stops, rng)
+        q = max(1, int(0.2 * len(customers)))
+        if rng.rand() < 0.5:
+            destroyed, removed = random_removal(current_routes, q, rng)
         else:
-            non_triv = [idx for idx, r in enumerate(cand_routes) if len(r) > 2]
-            if non_triv:
-                r_idx = rng.choice(non_triv)
-                cand_routes[r_idx] = two_opt_single_route(cand_routes[r_idx], dist_mat)
+            destroyed, removed = worst_removal(current_routes, M_time, q, rng)
 
-        nveh_c, dist_c, time_c = evaluate_routes(cand_routes, dist_mat, time_mat)
-        cand_tuple = (nveh_c, dist_c, time_c)
-        cand_scalar = scalar_cost(nveh_c, dist_c, time_c, w_veh, w_dist, w_time)
+        candidate_routes = greedy_insert(destroyed, removed, M_time, max_stops, rng)
+        candidate_routes = [two_opt_route(r, M_dist) for r in candidate_routes]
 
-        T = max(T_min, T0 * (alpha**it))
+        (
+            cand_dist,
+            cand_time,
+            cand_avg_dist,
+            cand_avg_time,
+            cand_cost,
+            cand_num_veh,
+        ) = compute_solution_metrics(candidate_routes, M_dist, M_time, max_stops)
 
         accept = False
-        if cand_scalar < current_scalar - 1e-9:
+        if cand_cost < current_cost:
             accept = True
         else:
-            delta = cand_scalar - current_scalar
-            p = math.exp(-delta / max(T, 1e-9))
-            if rng.random() < p:
-                accept = True
+            delta = cand_cost - current_cost
+            if T > 0:
+                prob = math.exp(-delta / T)
+                if rng.rand() < prob:
+                    accept = True
 
         if accept:
-            current_routes = cand_routes
-            current_tuple = cand_tuple
-            current_scalar = cand_scalar
+            current_routes = candidate_routes
+            current_cost = cand_cost
 
-        if cand_tuple < best_tuple:
-            best_routes = cand_routes
-            best_tuple = cand_tuple
-            best_scalar = cand_scalar
+            if cand_cost < best_cost:
+                best_cost = cand_cost
+                best_routes = [list(r) for r in candidate_routes]
+                best_metrics = {
+                    "total_distance_km": cand_dist,
+                    "total_time_M": cand_time,
+                    "avg_distance_per_customer": cand_avg_dist,
+                    "avg_time_M_per_customer": cand_avg_time,
+                    "num_vehicles": cand_num_veh,
+                }
 
-    return best_routes, best_tuple
+    runtime_s = time.perf_counter() - t0
+    best_metrics["runtime_s"] = runtime_s
 
+    try:
+        check_feasibility(best_routes, customers, max_stops)
+    except ValueError as e:
+        print("[WARN] Solución ALNS no factible:", e)
 
-# ---------------------------------------------------------
-# Rutas baseline (real)
-# ---------------------------------------------------------
-
-
-def build_baseline_routes(nodes_df: pd.DataFrame):
-    """
-    Baseline: cada cliente es atendido por un vehículo (ruta 0 -> i -> 0).
-    """
-    customers = [idx for idx in nodes_df["node_index"] if idx != 0]
-    routes = []
-    for c in customers:
-        routes.append([0, int(c), 0])
-    return routes
+    return best_routes, best_metrics
 
 
-# ---------------------------------------------------------
-# Plot de las 3 soluciones con jitter y colores por ruta
-# ---------------------------------------------------------
+# -----------------------------
+# Memoria híbrida
+# -----------------------------
 
 
-def plot_three_solutions(nodes_df, routes_real, routes_opt, routes_hyb, out_path_png: Path):
-    """
-    Dibuja las 3 soluciones (real, óptima, híbrida) en subplots separados.
-    Cada ruta dentro de un subplot tiene un color distinto (paleta tab20).
-    El jitter sólo afecta la visualización (no los cálculos).
-    """
-    lat = nodes_df["lat_plot"].to_numpy()
-    lon = nodes_df["lon_plot"].to_numpy()
-    n = len(nodes_df)
+def load_hybrid_memory(path: Path) -> Tuple[List[List[int]] | None, float | None]:
+    if not path.exists():
+        return None, None
+    try:
+        with path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+        routes = [[int(c) for c in r] for r in data.get("routes", [])]
+        best_time = float(data.get("best_time_M", None))
+        return routes, best_time
+    except Exception as e:
+        print(f"[WARN] No pude leer memoria híbrida {path}: {e}")
+        return None, None
 
-    # Centro aproximado para "flatten" lon/lat
-    lat_center = lat.mean()
-    lon_center = lon.mean()
-    x_base = (lon - lon_center) * math.cos(math.radians(lat_center))
-    y_base = (lat - lat_center)
 
-    # Jitter sólo visual
-    rng = np.random.default_rng(42)
-    jitter_scale = 0.02  # un poco más grande para separar mejor las rutas
-    jx = rng.normal(scale=jitter_scale, size=n)
-    jy = rng.normal(scale=jitter_scale, size=n)
+def save_hybrid_memory(path: Path, routes: List[List[int]], best_time_M: float) -> None:
+    data = {
+        "best_time_M": float(best_time_M),
+        "routes": [[int(c) for c in r] for r in routes],
+    }
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
 
-    x = x_base + jx
-    y = y_base + jy
 
-    fig, axes = plt.subplots(1, 3, figsize=(15, 5), sharex=True, sharey=True)
-    titles = ["Real (baseline)", "Óptimo geométrico", "Híbrido (ML)"]
-    routes_list = [routes_real, routes_opt, routes_hyb]
+# -----------------------------
+# Gráficos
+# -----------------------------
 
-    for ax, title, routes in zip(axes, titles, routes_list):
-        ax.scatter(x[1:], y[1:], s=20, alpha=0.8, label="Clientes")
-        ax.scatter(x[0], y[0], marker="s", s=80, label="Depósito")
 
-        if routes:
-            cmap = plt.cm.get_cmap("tab20")
-            n_routes = max(1, len(routes))
-            for r_idx, r in enumerate(routes):
-                color = cmap(r_idx / n_routes)
-                for i in range(len(r) - 1):
-                    a, b = r[i], r[i + 1]
-                    ax.plot([x[a], x[b]], [y[a], y[b]],
-                            linewidth=1.3, alpha=0.9, color=color)
+def plot_solution(
+    ax: plt.Axes,
+    df_nodes: pd.DataFrame,
+    routes: List[List[int]],
+    jitter_map: Dict[int, Tuple[float, float]],
+    title: str,
+) -> None:
+    cmap = plt.colormaps["tab20"]
+    depot_row = df_nodes[df_nodes["is_depot"] == 1].iloc[0]
+    depot_idx = int(depot_row["node_index"])
+    depot_x, depot_y = jitter_map[depot_idx]
+    ax.scatter([depot_x], [depot_y], marker="s", s=80, color="black", label="Depósito")
 
-        ax.set_title(title)
-        ax.set_xticks([])
-        ax.set_yticks([])
+    for ridx, r in enumerate(routes):
+        if not r:
+            continue
+        color = cmap(ridx % 20)
+        xs = [depot_x]
+        ys = [depot_y]
+        for c in r:
+            x, y = jitter_map[int(c)]
+            xs.append(x)
+            ys.append(y)
+        xs.append(depot_x)
+        ys.append(depot_y)
+        ax.plot(xs, ys, "-", linewidth=1.5, color=color)
+        ax.scatter(xs[1:-1], ys[1:-1], s=20, color=color)
 
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=2)
-    plt.tight_layout(rect=[0, 0.05, 1, 1])
-    fig.savefig(out_path_png, dpi=200)
+    ax.set_title(title)
+    ax.set_xlabel("lon (jitter)")
+    ax.set_ylabel("lat (jitter)")
+    ax.grid(True, alpha=0.3)
+
+
+def plot_routes_three_solutions(
+    df_nodes: pd.DataFrame,
+    routes_real: List[List[int]],
+    routes_opt: List[List[int]],
+    routes_hybrid: List[List[int]],
+    out_path: Path,
+    jitter_radius_deg: float = 0.004,
+) -> None:
+    jitter_map = build_jitter_map(df_nodes, jitter_radius_deg=jitter_radius_deg, seed=123)
+
+    fig, axes = plt.subplots(1, 3, figsize=(18, 6))
+    plot_solution(axes[0], df_nodes, routes_real, jitter_map, "Real (entregas individuales)")
+    plot_solution(axes[1], df_nodes, routes_opt, jitter_map, "Óptimo geométrico (ALNS)")
+    plot_solution(axes[2], df_nodes, routes_hybrid, jitter_map, "Híbrido (ALNS + memoria)")
+
+    xs = [xy[0] for xy in jitter_map.values()]
+    ys = [xy[1] for xy in jitter_map.values()]
+    margin_x = (max(xs) - min(xs)) * 0.1 if xs else 0.01
+    margin_y = (max(ys) - min(ys)) * 0.1 if ys else 0.01
+    for ax in axes:
+        ax.set_xlim(min(xs) - margin_x, max(xs) + margin_x)
+        ax.set_ylim(min(ys) - margin_y, max(ys) + margin_y)
+
+    plt.tight_layout()
+    fig.savefig(out_path, dpi=200)
     plt.close(fig)
 
 
-# ---------------------------------------------------------
+# -----------------------------
 # Experimento principal
-# ---------------------------------------------------------
+# -----------------------------
 
 
 def run_experiment(
@@ -501,221 +666,202 @@ def run_experiment(
     nodes_csv: Path,
     matrix_csv: Path,
     out_dir: Path,
-    time_limit_opt: float = 15.0,
-    time_limit_hybrid: float = 15.0,
-    max_stops: int = 30,
-    iters: int = 4000,
-    seed: int = 0,
-):
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    time_limit_opt: float,
+    time_limit_hybrid: float,
+    max_stops: int,
+    seed: int,
+) -> None:
+    rng = np.random.RandomState(seed)
+    ensure_dir(out_dir)
 
     print(f"Leyendo amazon_csv desde: {amazon_csv}")
-    df_amazon = pd.read_csv(amazon_csv)  # por si luego quieres análisis extra
+    df_amazon = pd.read_csv(amazon_csv)  # se carga por consistencia, por si lo usas después
 
-    print(f"[EXP] Leyendo nodos desde: {nodes_csv}")
-    nodes_df = load_nodes(nodes_csv)
-
-    print(f"[EXP] Leyendo matriz de tiempos desde: {matrix_csv}")
-    M_time, labels_time = load_time_matrix_np(matrix_csv)
-
-    n_nodes = len(nodes_df)
-    if M_time.shape[0] != n_nodes:
-        print(
-            f"[WARN] Matriz de tiempos {M_time.shape} no coincide con nodos {n_nodes}. "
-            f"Ajustando al mínimo común."
-        )
-        n = min(M_time.shape[0], n_nodes)
-        M_time = M_time[:n, :n]
-        nodes_df = nodes_df.iloc[:n].reset_index(drop=True)
-
-    dist_mat = build_distance_matrix(nodes_df)
-
-    # ---------------- Baseline real ----------------
-    routes_real = build_baseline_routes(nodes_df)
-    num_customers = sum(len(r) - 2 for r in routes_real)
-
-    nveh_real, dist_real_km, time_real_M = evaluate_routes(routes_real, dist_mat, M_time)
-
-    if "delivery_time_dataset" in nodes_df.columns:
-        time_real_dataset = nodes_df.loc[
-            nodes_df["node_index"] != 0, "delivery_time_dataset"
-        ].sum()
-    else:
-        time_real_dataset = float("nan")
-
-    avg_dist_real = dist_real_km / num_customers if num_customers > 0 else float("nan")
-    avg_time_real_dataset = (
-        time_real_dataset / num_customers if num_customers > 0 else float("nan")
+    df_nodes = load_nodes(nodes_csv)
+    node_indices = df_nodes["node_index"].astype(int).tolist()
+    print(
+        f"[EXP] Leyendo nodos y matriz desde: {nodes_csv}, {matrix_csv} "
+        f"({len(node_indices)} nodos)"
     )
-    avg_time_real_M = time_real_M / num_customers if num_customers > 0 else float("nan")
+    M_time, labels_time = load_time_matrix_np(matrix_csv, node_indices)
+    if labels_time != node_indices:
+        print("[WARN] labels_time != node_indices; se usa el orden de node_indices.")
+
+    M_dist = build_distance_matrix_from_nodes(df_nodes)
+
+    customers = [idx for idx in node_indices if idx != 0]
+
+    # --------- Baseline real ----------
+    routes_real = build_baseline_routes(df_nodes)
+    df_nodes_sorted = df_nodes.sort_values("node_index").reset_index(drop=True)
+
+    real_times = df_nodes_sorted[df_nodes_sorted["is_depot"] == 0][
+        "delivery_time_dataset"
+    ].astype(float)
+    total_time_real_dataset = float(real_times.sum())
+
+    total_dist_real = 0.0
+    total_time_real_M = 0.0
+    for r in routes_real:
+        total_dist_real += route_distance_km(r, M_dist)
+        total_time_real_M += route_time_M(r, M_time)
+
+    num_vehicles_real = len(routes_real)
+    n_cust = len(customers)
+    avg_dist_real = total_dist_real / n_cust if n_cust > 0 else 0.0
+    avg_time_real_dataset = total_time_real_dataset / n_cust if n_cust > 0 else 0.0
+    avg_time_real_M = total_time_real_M / n_cust if n_cust > 0 else 0.0
 
     print(
-        f"[EXP] Baseline real: {num_customers} pedidos, "
-        f"num_vehicles_real={nveh_real}, "
-        f"total_distance_real_km={dist_real_km:.3f}, "
-        f"total_time_real_dataset={time_real_dataset:.2f}, "
-        f"total_time_real_M={time_real_M:.2f}"
+        f"[EXP] Baseline real: {n_cust} pedidos, "
+        f"num_vehicles_real={num_vehicles_real}, "
+        f"total_distance_real_km={total_dist_real:.3f}, "
+        f"total_time_real_dataset={total_time_real_dataset:.2f}, "
+        f"total_time_real_M={total_time_real_M:.2f}"
     )
 
-    # ---------------- Óptimo geométrico ----------------
-    print(f"[EXP] Buscando ruta óptima geométrica (time_limit_opt={time_limit_opt:.1f}s)...")
-    t0 = _time.time()
-    routes_opt, (nveh_opt, dist_opt_km, time_opt_M) = alns_vrp(
-        dist_mat=dist_mat,
-        time_mat=M_time,  # medimos time_M, pero el costo ignora tiempo
+    # --------- Óptimo geométrico ----------
+    print(
+        f"[EXP] Buscando ruta óptima geométrica (time_limit_opt={time_limit_opt:.1f}s, "
+        f"max_stops={max_stops})..."
+    )
+    t0 = time.perf_counter()
+    routes_opt, metrics_opt = alns_multi(
+        customers=customers,
+        M_dist=M_dist,
+        M_time=M_time,
         max_stops=max_stops,
-        iters=iters,
         time_limit_s=time_limit_opt,
-        seed=seed,
-        w_veh=1e6,
-        w_dist=1.0,  # prioriza distancia
-        w_time=0.0,  # ignora tiempo en el costo
-        start_routes=None,
+        rng=rng,
+        initial_routes=None,
     )
-    runtime_opt = _time.time() - t0
-    avg_dist_opt = dist_opt_km / num_customers if num_customers > 0 else float("nan")
-    avg_time_opt_M = time_opt_M / num_customers if num_customers > 0 else float("nan")
+    runtime_opt = metrics_opt.get("runtime_s", time.perf_counter() - t0)
+    total_dist_opt = metrics_opt["total_distance_km"]
+    total_time_opt_M = metrics_opt["total_time_M"]
+    num_vehicles_opt = int(metrics_opt["num_vehicles"])
 
     print(
-        f"[EXP] Óptimo geométrico: num_vehicles_opt={nveh_opt}, "
-        f"dist={dist_opt_km:.3f} km, time_M={time_opt_M:.2f}, runtime={runtime_opt:.2f}s"
+        f"[EXP] Óptimo geométrico aproximado: num_vehicles_opt={num_vehicles_opt}, "
+        f"dist={total_dist_opt:.3f} km, time_M={total_time_opt_M:.2f}, "
+        f"runtime={runtime_opt:.2f}s"
     )
 
-    # ---------------- Híbrido (ML + memoria) ----------------
-    memory_path = out_dir / "best_hybrid.json"
-    best_historical_tuple = None
-    start_routes_hybrid = None
-
-    if memory_path.exists():
-        try:
-            with open(memory_path, "r", encoding="utf-8") as f:
-                mem = json.load(f)
-            mem_routes = mem.get("routes", [])
-            mem_routes = [[int(x) for x in r] for r in mem_routes]
-            mem_tuple = tuple(mem.get("cost_tuple", []))
-            if len(mem_tuple) == 3:
-                best_historical_tuple = mem_tuple
-                start_routes_hybrid = mem_routes
-                print(
-                    "[EXP] Usando ruta híbrida guardada como punto de partida "
-                    f"(num_veh={mem_tuple[0]}, dist={mem_tuple[1]:.3f}, time_M={mem_tuple[2]:.2f})"
-                )
-        except Exception as e:
-            print(f"[WARN] No se pudo leer memoria híbrida previa: {e}")
-
-    if start_routes_hybrid is None:
-        start_routes_hybrid = routes_opt
-
-    print(
-        f"[EXP] Buscando ruta híbrida (time_limit_hybrid={time_limit_hybrid:.1f}s) "
-        f"con jerarquía (vehículos, distancia, tiempo)..."
-    )
-    t0 = _time.time()
-    routes_hyb, (nveh_hyb, dist_hyb_km, time_hyb_M) = alns_vrp(
-        dist_mat=dist_mat,
-        time_mat=M_time,
-        max_stops=max_stops,
-        iters=iters,
-        time_limit_s=time_limit_hybrid,
-        seed=seed,
-        w_veh=1e6,
-        w_dist=100.0,  # fuerte peso a distancia
-        w_time=1.0,  # luego tiempo
-        start_routes=start_routes_hybrid,
-    )
-    runtime_hyb = _time.time() - t0
-    avg_dist_hyb = dist_hyb_km / num_customers if num_customers > 0 else float("nan")
-    avg_time_hyb_M = time_hyb_M / num_customers if num_customers > 0 else float("nan")
-
-    print(
-        f"[EXP] Híbrido: num_vehicles_hybrid={nveh_hyb}, "
-        f"dist={dist_hyb_km:.3f} km, time_M={time_hyb_M:.2f}, runtime={runtime_hyb:.2f}s"
-    )
-
-    def tuple_better(a, b):
-        if b is None:
-            return True
-        return a < b
-
-    current_tuple = (nveh_hyb, dist_hyb_km, time_hyb_M)
-    if tuple_better(current_tuple, best_historical_tuple):
-        with open(memory_path, "w", encoding="utf-8") as f:
-            json.dump(
-                {
-                    "routes": routes_hyb,
-                    "cost_tuple": current_tuple,
-                    "meta": {
-                        "max_stops": max_stops,
-                        "iters": iters,
-                        "time_limit_hybrid": time_limit_hybrid,
-                    },
-                },
-                f,
-                indent=2,
-            )
-        print("[EXP] Nueva ruta híbrida mejora la memoria previa. Guardada.")
+    # --------- Híbrido (con memoria) ----------
+    memory_path = out_dir / "hybrid_memory.json"
+    routes_mem, best_time_mem = load_hybrid_memory(memory_path)
+    if routes_mem is not None and best_time_mem is not None:
+        print(
+            f"[EXP] Usando ruta híbrida guardada como punto de partida (best_time_M={best_time_mem:.2f})"
+        )
+        initial_routes_hybrid = routes_mem
     else:
-        print("[EXP] Ruta híbrida no mejora la memoria vigente.")
+        print("[EXP] No hay memoria híbrida previa; se parte desde solución geométrica.")
+        initial_routes_hybrid = routes_opt
 
-    # ---------------- Excel de comparación (.xlsx) ----------------
-    summary = pd.DataFrame(
-        [
-            {
-                "num_customers": num_customers,
-                "max_stops": max_stops,
-                # Real
-                "num_vehicles_real": nveh_real,
-                "total_distance_real_km": dist_real_km,
-                "total_time_real_dataset": time_real_dataset,
-                "total_time_real_M": time_real_M,
-                "avg_distance_real_km": avg_dist_real,
-                "avg_time_real_dataset": avg_time_real_dataset,
-                "avg_time_real_M": avg_time_real_M,
-                # Óptimo geométrico
-                "num_vehicles_opt": nveh_opt,
-                "total_distance_opt_km": dist_opt_km,
-                "total_time_opt_M": time_opt_M,
-                "avg_distance_opt_km": avg_dist_opt,
-                "avg_time_opt_M": avg_time_opt_M,
-                "runtime_opt_s": runtime_opt,
-                # Híbrido
-                "num_vehicles_hybrid": nveh_hyb,
-                "total_distance_hybrid_km": dist_hyb_km,
-                "total_time_hybrid_M": time_hyb_M,
-                "avg_distance_hybrid_km": avg_dist_hyb,
-                "avg_time_hybrid_M": avg_time_hyb_M,
-                "runtime_hybrid_s": runtime_hyb,
-            }
-        ]
+    print(
+        f"[EXP] Buscando ruta híbrida (time_limit_hybrid={time_limit_hybrid:.1f}s, "
+        f"max_stops={max_stops}) con jerarquía (vehículos, distancia, tiempo)..."
     )
 
-    excel_path = out_dir / "amazon_route_comparison.xlsx"
-    with pd.ExcelWriter(excel_path, engine="openpyxl") as writer:
-        summary.to_excel(writer, index=False, sheet_name="summary")
-    print(f"[EXP] Resumen guardado en: {excel_path}")
+    t0 = time.perf_counter()
+    routes_hybrid, metrics_hybrid = alns_multi(
+        customers=customers,
+        M_dist=M_dist,
+        M_time=M_time,
+        max_stops=max_stops,
+        time_limit_s=time_limit_hybrid,
+        rng=rng,
+        initial_routes=initial_routes_hybrid,
+    )
+    runtime_hybrid = metrics_hybrid.get("runtime_s", time.perf_counter() - t0)
+    total_dist_hybrid = metrics_hybrid["total_distance_km"]
+    total_time_hybrid_M = metrics_hybrid["total_time_M"]
+    num_vehicles_hybrid = int(metrics_hybrid["num_vehicles"])
 
-    # ---------------- Figura con las 3 soluciones ----------------
+    if best_time_mem is None or total_time_hybrid_M + 1e-6 < best_time_mem:
+        print(
+            f"[EXP] Nueva ruta híbrida mejora la memoria. time_M={total_time_hybrid_M:.2f} guardado."
+        )
+        save_hybrid_memory(memory_path, routes_hybrid, total_time_hybrid_M)
+    else:
+        print(
+            f"[EXP] Ruta híbrida no mejora la memoria existente (best_time_M={best_time_mem:.2f})."
+        )
+
+    print(
+        f"[EXP] Híbrido: num_vehicles_hybrid={num_vehicles_hybrid}, "
+        f"dist={total_dist_hybrid:.3f} km, time_M={total_time_hybrid_M:.2f}, "
+        f"runtime={runtime_hybrid:.2f}s"
+    )
+
+    # --------- Resumen a Excel ----------
+    comparison_path = out_dir / "amazon_route_comparison.xlsx"
+    data_rows = [
+        {
+            "solution": "real",
+            "num_vehicles": num_vehicles_real,
+            "total_distance_km": total_dist_real,
+            "total_time_dataset": total_time_real_dataset,
+            "total_time_M": total_time_real_M,
+            "avg_distance_per_customer": avg_dist_real,
+            "avg_time_dataset_per_customer": avg_time_real_dataset,
+            "avg_time_M_per_customer": avg_time_real_M,
+            "runtime_s": 0.0,
+        },
+        {
+            "solution": "opt_geom",
+            "num_vehicles": num_vehicles_opt,
+            "total_distance_km": total_dist_opt,
+            "total_time_dataset": np.nan,
+            "total_time_M": total_time_opt_M,
+            "avg_distance_per_customer": metrics_opt["avg_distance_per_customer"],
+            "avg_time_dataset_per_customer": np.nan,
+            "avg_time_M_per_customer": metrics_opt["avg_time_M_per_customer"],
+            "runtime_s": runtime_opt,
+        },
+        {
+            "solution": "hybrid",
+            "num_vehicles": num_vehicles_hybrid,
+            "total_distance_km": total_dist_hybrid,
+            "total_time_dataset": np.nan,
+            "total_time_M": total_time_hybrid_M,
+            "avg_distance_per_customer": metrics_hybrid[
+                "avg_distance_per_customer"
+            ],
+            "avg_time_dataset_per_customer": np.nan,
+            "avg_time_M_per_customer": metrics_hybrid[
+                "avg_time_M_per_customer"
+            ],
+            "runtime_s": runtime_hybrid,
+        },
+    ]
+    df_comp = pd.DataFrame(data_rows)
+    df_comp.to_excel(comparison_path, index=False)
+    print(f"[EXP] Resumen guardado en: {comparison_path}")
+
+    # --------- Figura de comparación ----------
     fig_path = out_dir / "amazon_routes_three_solutions.png"
-    plot_three_solutions(nodes_df, routes_real, routes_opt, routes_hyb, fig_path)
+    plot_routes_three_solutions(
+        df_nodes=df_nodes,
+        routes_real=routes_real,
+        routes_opt=routes_opt,
+        routes_hybrid=routes_hybrid,
+        out_path=fig_path,
+        jitter_radius_deg=0.004,
+    )
     print(f"[EXP] Figura con las 3 soluciones guardada en: {fig_path}")
     print("[EXP] Listo ✅")
 
 
-# ---------------------------------------------------------
-# main
-# ---------------------------------------------------------
-
-
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Comparar rutas real, óptima geométrica e híbrida (ML) para Amazon."
+        description="Comparación de rutas Amazon: real vs óptimo geométrico vs híbrido."
     )
     parser.add_argument(
         "--amazon-csv",
         type=str,
         required=True,
-        help="Ruta al CSV completo de amazon_delivery.csv",
+        help="Ruta al CSV original del dataset de Amazon (para tiempos reales).",
     )
     parser.add_argument(
         "--nodes-csv",
@@ -727,39 +873,38 @@ def main():
         "--matrix-csv",
         type=str,
         required=True,
-        help="CSV de matriz de tiempos generado por amazon_time_oracle.py",
+        help="Matriz de tiempos generada por amazon_time_oracle.py",
     )
     parser.add_argument(
         "--out-dir",
         type=str,
         required=True,
-        help="Directorio de salida para resumen y figuras",
+        help="Directorio de salida para Excel y figura.",
     )
     parser.add_argument(
         "--time-limit-opt",
         type=float,
         default=15.0,
-        help="Tiempo límite (s) para la búsqueda óptima geométrica",
+        help="Límite de tiempo en segundos para ALNS geométrico.",
     )
     parser.add_argument(
         "--time-limit-hybrid",
         type=float,
         default=15.0,
-        help="Tiempo límite (s) para la búsqueda híbrida",
+        help="Límite de tiempo en segundos para ALNS híbrido.",
     )
     parser.add_argument(
         "--max-stops",
         type=int,
         default=30,
-        help="Máximo de clientes por vehículo",
+        help="Máximo de clientes por vehículo.",
     )
     parser.add_argument(
-        "--iters",
+        "--seed",
         type=int,
-        default=4000,
-        help="Máximo de iteraciones de ALNS",
+        default=0,
+        help="Semilla aleatoria.",
     )
-    parser.add_argument("--seed", type=int, default=0, help="Semilla aleatoria")
 
     args = parser.parse_args()
 
@@ -771,7 +916,6 @@ def main():
         time_limit_opt=args.time_limit_opt,
         time_limit_hybrid=args.time_limit_hybrid,
         max_stops=args.max_stops,
-        iters=args.iters,
         seed=args.seed,
     )
 

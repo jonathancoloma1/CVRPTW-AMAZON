@@ -1,16 +1,16 @@
 Instance: R102
-Best objective: 1587718.991
-Total distance: 1354.073
+Best objective: 1491395.682
+Total distance: 1335.435
 Num routes (vehicles used): 18
 Capacity: 200.000
-Capacity_violation: 0.000, Time_violation: 986.365
-Crossings: 24, Nested_pairs: 4
+Capacity_violation: 0.000, Time_violation: 990.060
+Crossings: 14, Nested_pairs: 4
 
 Route 1 (len=7, load=90.0, dist=58.147):
   0 -> 92 -> 59 -> 99 -> 5 -> 84 -> 60 -> 89 -> 0
 
-Route 2 (len=3, load=51.0, dist=46.211):
-  0 -> 28 -> 13 -> 97 -> 0
+Route 2 (len=2, load=35.0, dist=34.788):
+  0 -> 13 -> 97 -> 0
 
 Route 3 (len=3, load=51.0, dist=52.426):
   0 -> 87 -> 100 -> 37 -> 0
@@ -33,11 +33,11 @@ Route 8 (len=7, load=116.0, dist=98.128):
 Route 9 (len=6, load=89.0, dist=90.331):
   0 -> 69 -> 30 -> 20 -> 66 -> 32 -> 70 -> 0
 
-Route 10 (len=3, load=40.0, dist=44.887):
-  0 -> 76 -> 3 -> 77 -> 0
+Route 10 (len=2, load=29.0, dist=31.411):
+  0 -> 28 -> 76 -> 0
 
-Route 11 (len=10, load=162.0, dist=85.320):
-  0 -> 27 -> 50 -> 33 -> 81 -> 79 -> 29 -> 24 -> 68 -> 80 -> 12 -> 0
+Route 11 (len=11, load=165.0, dist=90.977):
+  0 -> 27 -> 50 -> 33 -> 81 -> 78 -> 79 -> 29 -> 24 -> 68 -> 80 -> 12 -> 0
 
 Route 12 (len=7, load=87.0, dist=118.880):
   0 -> 52 -> 7 -> 19 -> 64 -> 49 -> 46 -> 82 -> 0
@@ -54,8 +54,8 @@ Route 15 (len=2, load=15.0, dist=38.172):
 Route 16 (len=3, load=22.0, dist=61.475):
   0 -> 2 -> 15 -> 57 -> 0
 
-Route 17 (len=8, load=96.0, dist=110.444):
-  0 -> 1 -> 51 -> 9 -> 71 -> 65 -> 35 -> 34 -> 78 -> 0
+Route 17 (len=9, load=120.0, dist=111.047):
+  0 -> 1 -> 51 -> 9 -> 71 -> 65 -> 35 -> 34 -> 3 -> 77 -> 0
 
 Route 18 (len=1, load=9.0, dist=38.471):
   0 -> 88 -> 0
