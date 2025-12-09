@@ -4,15 +4,20 @@ import time
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import pandas as pd  # Para guardar directamente en .xlsx
+import pandas as pd
 
 from cvrptw_solomon import (
     solve_instance,
     parse_solomon_instance,
+    SolomonInstance,
 )
 
 
-def plot_routes(instance, routes, out_png: Path):
+# ============================================================
+#  FIGURA CLÁSICA (solo rutas en el plano)
+# ============================================================
+
+def plot_routes_basic(instance: SolomonInstance, routes, out_png: Path) -> None:
     """
     Dibuja las rutas de Solomon en 2D y guarda un PNG.
     - instance.customers[0] = depósito
@@ -23,12 +28,12 @@ def plot_routes(instance, routes, out_png: Path):
 
     fig, ax = plt.subplots(figsize=(6, 6))
 
-    # clientes
+    # Clientes
     ax.scatter(xs[1:], ys[1:], s=15, label="Clientes")
-    # depósito
+    # Depósito
     ax.scatter(xs[0], ys[0], s=40, marker="s", label="Depósito")
 
-    # rutas
+    # Rutas (todas las rutas completas)
     for r in routes:
         if not r:
             continue
@@ -36,7 +41,7 @@ def plot_routes(instance, routes, out_png: Path):
         for c in r:
             ax.plot([xs[prev], xs[c]], [ys[prev], ys[c]], linewidth=1)
             prev = c
-        # regreso al depósito
+        # Regreso al depósito
         ax.plot([xs[prev], xs[0]], [ys[prev], ys[0]], linewidth=1)
 
     ax.set_title(f"{instance.name} - {len(routes)} rutas")
@@ -50,6 +55,99 @@ def plot_routes(instance, routes, out_png: Path):
     fig.savefig(out_png, dpi=150)
     plt.close(fig)
 
+
+# ============================================================
+#  FIGURA NUEVA: rutas + capacidad + ventanas de tiempo
+# ============================================================
+
+def plot_routes_with_tw_and_capacity(
+    instance: SolomonInstance, routes, out_png: Path
+) -> None:
+    """
+    Misma solución completa, pero anotando en la figura:
+    - Demanda q_i en cada nodo.
+    - Ventana de tiempo [ready_time, due_date] en cada nodo.
+
+    Se dibuja todo en un solo plano para que se vea en una sola figura.
+    """
+    customers = instance.customers
+    xs = [c.x for c in customers]
+    ys = [c.y for c in customers]
+
+    fig, ax = plt.subplots(figsize=(7, 7))
+
+    # Depósito
+    ax.scatter(xs[0], ys[0], s=60, marker="s", label="Depósito", zorder=3)
+
+    # Clientes
+    ax.scatter(xs[1:], ys[1:], s=25, label="Clientes", zorder=3)
+
+    # Rutas, cada una en color distinto
+    import itertools
+    colors = itertools.cycle(plt.cm.tab20.colors)
+
+    for ridx, r in enumerate(routes, start=1):
+        if not r:
+            continue
+        color = next(colors)
+        prev = 0
+        for c in r:
+            ax.plot(
+                [xs[prev], xs[c]],
+                [ys[prev], ys[c]],
+                linewidth=1.0,
+                color=color,
+                alpha=0.9,
+                zorder=2,
+            )
+            prev = c
+        # vuelta al depósito
+        ax.plot(
+            [xs[prev], xs[0]],
+            [ys[prev], ys[0]],
+            linewidth=1.0,
+            color=color,
+            alpha=0.9,
+            zorder=2,
+        )
+
+    # Anotar demanda y ventanas de tiempo arriba de cada cliente
+    for i, c in enumerate(customers):
+        if i == 0:
+            continue
+        label = (
+            f"{i}\n"
+            f"q={c.demand:.0f}\n"
+            f"[{c.ready_time:.0f},{c.due_date:.0f}]"
+        )
+        ax.text(
+            xs[i] + 1.0,
+            ys[i] + 1.0,
+            label,
+            fontsize=5,
+            ha="left",
+            va="bottom",
+            alpha=0.8,
+        )
+
+    ax.set_title(
+        f"{instance.name} - Rutas, demanda y ventanas de tiempo\n"
+        f"Capacidad vehículo Q = {instance.capacity:.0f}"
+    )
+    ax.set_xlabel("X")
+    ax.set_ylabel("Y")
+    ax.axis("equal")
+    ax.legend(loc="upper right", fontsize=7)
+    fig.tight_layout()
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_png, dpi=150)
+    plt.close(fig)
+
+
+# ============================================================
+#  MAIN: batch sobre todas las instancias
+# ============================================================
 
 def main():
     parser = argparse.ArgumentParser(
@@ -116,13 +214,17 @@ def main():
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Carpeta única para JSON de soluciones
+    # Carpeta para JSON/TXT de soluciones (memoria de mejores soluciones)
     solutions_dir = out_dir / "solutions"
     solutions_dir.mkdir(parents=True, exist_ok=True)
 
-    # Carpeta única para figuras
+    # Carpeta con figuras "antiguas" (rutas en el plano)
     figures_dir = out_dir / "figures"
     figures_dir.mkdir(parents=True, exist_ok=True)
+
+    # Carpeta nueva para figuras con demanda + ventanas de tiempo
+    figures_tw_dir = out_dir / "figures_tw"
+    figures_tw_dir.mkdir(parents=True, exist_ok=True)
 
     instance_files = sorted(instances_dir.glob(args.pattern))
     if not instance_files:
@@ -137,7 +239,7 @@ def main():
     for inst_path in instance_files:
         print(f"\n[INFO] === Resolviendo {inst_path.name} ===")
 
-        # 1) Resolver la instancia y guardar JSON en solutions_dir
+        # 1) Resolver la instancia usando cvrptw_solomon.solve_instance
         res = solve_instance(
             instance_path=inst_path,
             out_dir=solutions_dir,
@@ -150,22 +252,26 @@ def main():
         )
         results.append(res)
 
-        # 2) Leer la mejor solución desde solutions_dir para graficar
+        # 2) Leer la mejor solución guardada en solutions_dir para graficar
         best_json_path = solutions_dir / f"{inst_path.stem}_best.json"
         if not best_json_path.exists():
             print(f"[WARN] No se encontró {best_json_path} para graficar rutas.")
             continue
 
         try:
-            data = json.loads(best_json_path.read_text())
+            data = json.loads(best_json_path.read_text(encoding="utf-8"))
             routes = data.get("routes", [])
-            # parsear la instancia para obtener coordenadas
             instance = parse_solomon_instance(inst_path)
 
-            # figura en carpeta global de figuras
-            fig_path = figures_dir / f"{inst_path.stem}_routes.png"
-            plot_routes(instance, routes, fig_path)
-            print(f"[INFO] Figura guardada en: {fig_path}")
+            # Figura clásica (antigua): solo rutas
+            fig_path_basic = figures_dir / f"{inst_path.stem}_routes.png"
+            plot_routes_basic(instance, routes, fig_path_basic)
+            print(f"[INFO] Figura clásica guardada en: {fig_path_basic}")
+
+            # Figura nueva: rutas + capacidad + ventanas de tiempo
+            fig_path_tw = figures_tw_dir / f"{inst_path.stem}_routes_tw.png"
+            plot_routes_with_tw_and_capacity(instance, routes, fig_path_tw)
+            print(f"[INFO] Figura TW+capacidad guardada en: {fig_path_tw}")
 
         except Exception as e:
             print(f"[WARN] No se pudo graficar {inst_path.name}: {e}")

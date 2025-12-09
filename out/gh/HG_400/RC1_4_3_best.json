@@ -281,7 +281,7 @@
       245
     ],
     [
-      213,
+      383,
       211,
       169,
       85,
@@ -328,6 +328,7 @@
       23
     ],
     [
+      213,
       238,
       375,
       355,
@@ -335,8 +336,7 @@
       210,
       297,
       247,
-      190,
-      383
+      190
     ],
     [
       186,
@@ -481,17 +481,17 @@
   ],
   "stats": {
     "num_routes": 38,
-    "total_distance": 9227.546314404628,
+    "total_distance": 9241.135081797842,
     "capacity_violation": 0.0,
-    "time_violation": 511.5668082155957,
-    "objective": 900794.3545300004,
+    "time_violation": 510.2866983263153,
+    "objective": 899527.8334081131,
     "num_customers": 400
   },
   "params": {
-    "alns_iters": 100000,
-    "time_limit_s": 6000.0,
+    "alns_iters": 20,
+    "time_limit_s": 60.0,
     "route_penalty": 10000.0,
     "seed": 0
   },
-  "timestamp": "2025-12-01T19:08:15"
+  "timestamp": "2025-12-07T19:52:20"
 }

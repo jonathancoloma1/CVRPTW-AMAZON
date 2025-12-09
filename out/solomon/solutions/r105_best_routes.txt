@@ -1,10 +1,10 @@
 Instance: R105
-Best objective: 1964336.642
-Total distance: 1415.815
+Best objective: 1902459.770
+Total distance: 1404.001
 Num routes (vehicles used): 16
 Capacity: 200.000
-Capacity_violation: 0.000, Time_violation: 1202.921
-Crossings: 44, Nested_pairs: 3
+Capacity_violation: 0.000, Time_violation: 1131.056
+Crossings: 45, Nested_pairs: 3
 
 Route 1 (len=3, load=26.0, dist=39.336):
   0 -> 97 -> 96 -> 6 -> 0
@@ -30,14 +30,14 @@ Route 7 (len=2, load=29.0, dist=31.411):
 Route 8 (len=6, load=78.0, dist=130.928):
   0 -> 39 -> 29 -> 78 -> 34 -> 35 -> 50 -> 0
 
-Route 9 (len=9, load=132.0, dist=99.130):
-  0 -> 69 -> 30 -> 51 -> 79 -> 3 -> 77 -> 68 -> 24 -> 80 -> 0
+Route 9 (len=9, load=127.0, dist=92.963):
+  0 -> 27 -> 69 -> 51 -> 79 -> 3 -> 77 -> 68 -> 24 -> 80 -> 0
 
-Route 10 (len=6, load=104.0, dist=112.396):
-  0 -> 71 -> 65 -> 66 -> 32 -> 70 -> 27 -> 0
+Route 10 (len=6, load=95.0, dist=105.669):
+  0 -> 71 -> 65 -> 66 -> 20 -> 30 -> 70 -> 0
 
-Route 11 (len=7, load=117.0, dist=112.572):
-  0 -> 33 -> 81 -> 9 -> 20 -> 90 -> 10 -> 48 -> 0
+Route 11 (len=7, load=131.0, dist=113.653):
+  0 -> 33 -> 81 -> 9 -> 32 -> 90 -> 10 -> 48 -> 0
 
 Route 12 (len=7, load=125.0, dist=125.510):
   0 -> 5 -> 83 -> 47 -> 36 -> 49 -> 64 -> 19 -> 0

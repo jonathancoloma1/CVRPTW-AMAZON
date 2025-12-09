@@ -1,9 +1,9 @@
 Instance: RC104
-Best objective: 358055.774
-Total distance: 1234.696
+Best objective: 333830.991
+Total distance: 1249.599
 Num routes (vehicles used): 12
 Capacity: 200.000
-Capacity_violation: 0.000, Time_violation: 96.821
+Capacity_violation: 0.000, Time_violation: 72.581
 Crossings: 2, Nested_pairs: 1
 
 Route 1 (len=9, load=130.0, dist=96.743):
@@ -12,14 +12,14 @@ Route 1 (len=9, load=130.0, dist=96.743):
 Route 2 (len=10, load=200.0, dist=110.251):
   0 -> 82 -> 10 -> 11 -> 15 -> 17 -> 16 -> 13 -> 9 -> 86 -> 52 -> 0
 
-Route 3 (len=8, load=132.0, dist=120.577):
-  0 -> 90 -> 99 -> 87 -> 59 -> 97 -> 75 -> 58 -> 74 -> 0
+Route 3 (len=8, load=128.0, dist=119.555):
+  0 -> 90 -> 99 -> 87 -> 59 -> 97 -> 75 -> 74 -> 65 -> 0
 
-Route 4 (len=9, load=170.0, dist=114.511):
-  0 -> 83 -> 24 -> 22 -> 21 -> 23 -> 25 -> 77 -> 57 -> 65 -> 0
+Route 4 (len=8, load=180.0, dist=122.305):
+  0 -> 22 -> 20 -> 49 -> 19 -> 23 -> 77 -> 58 -> 57 -> 0
 
-Route 5 (len=10, load=198.0, dist=124.152):
-  0 -> 64 -> 51 -> 76 -> 89 -> 18 -> 48 -> 19 -> 49 -> 20 -> 66 -> 0
+Route 5 (len=11, load=192.0, dist=132.283):
+  0 -> 66 -> 64 -> 51 -> 76 -> 89 -> 18 -> 48 -> 21 -> 25 -> 24 -> 83 -> 0
 
 Route 6 (len=7, load=74.0, dist=111.982):
   0 -> 56 -> 84 -> 85 -> 63 -> 33 -> 95 -> 91 -> 0

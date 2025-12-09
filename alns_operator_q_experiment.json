@@ -1,0 +1,10 @@
+{
+  "q": {
+    "random_removal": 1.2096685823217345e-56,
+    "worst_removal": 3.4546409433245674e-51
+  },
+  "counts": {
+    "random_removal": 6345,
+    "worst_removal": 7155
+  }
+}

@@ -11,7 +11,7 @@ import numpy as np
 
 
 # =========================
-#  Data structures
+#  Estructuras de datos
 # =========================
 
 @dataclass
@@ -34,57 +34,71 @@ class GHInstance:
 
 
 # =========================
-#  Parser for Gehring & Homberger
+#  Parser de instancias H&G
+#  (mismo formato básico que Solomon:
+#   sección VEHICLE y sección CUSTOMER)
 # =========================
 
 def parse_gh_instance(path) -> GHInstance:
-    # Parse a Gehring & Homberger (GH) instance.
+    """
+    Parsea una instancia de Homberger & Gehring (extensión de Solomon).
+    Asume formato clásico:
+    - Sección 'VEHICLE'
+    - Línea 'NUMBER CAPACITY'
+    - Sección 'CUSTOMER'
+    - Tabla: CUST NO, XCOORD, YCOORD, DEMAND, READY TIME, DUE DATE, SERVICE TIME
+    """
     path = Path(path)
     with path.open("r", encoding="utf-8", errors="ignore") as f:
         lines = [line.rstrip("\n") for line in f]
 
     if not lines:
-        raise ValueError(f"Empty file: {path}")
+        raise ValueError(f"Archivo vacío: {path}")
 
     name = lines[0].strip()
 
-    # VEHICLE section
+    # 1) Sección VEHICLE
     vehicle_idx = None
     for i, line in enumerate(lines):
         if line.strip().upper().startswith("VEHICLE"):
             vehicle_idx = i
             break
+
     if vehicle_idx is None:
-        raise ValueError(f"No VEHICLE section in {path}")
+        raise ValueError(f"No se encontró la sección VEHICLE en {path}")
 
     veh_line_idx = vehicle_idx + 2
     if veh_line_idx >= len(lines):
-        raise ValueError(f"Unexpected VEHICLE format in {path}")
-    veh_parts = lines[veh_line_idx].split()
-    if len(veh_parts) < 2:
-        raise ValueError(f"Cannot read NUMBER/CAPACITY in {path}")
-    num_vehicles = int(veh_parts[0])
-    capacity = float(veh_parts[1])
+        raise ValueError(f"Formato VEHICLE inesperado en {path}")
+    veh_line = lines[veh_line_idx].split()
+    if len(veh_line) < 2:
+        raise ValueError(f"No se pudo leer NUMBER/CAPACITY en {path}")
 
-    # CUSTOMER section
+    num_vehicles = int(veh_line[0])
+    capacity = float(veh_line[1])
+
+    # 2) Sección CUSTOMER
     customer_idx = None
     for i, line in enumerate(lines):
         if line.strip().upper().startswith("CUSTOMER"):
             customer_idx = i
             break
+
     if customer_idx is None:
-        raise ValueError(f"No CUSTOMER section in {path}")
+        raise ValueError(f"No se encontró la sección CUSTOMER en {path}")
 
     header_idx = customer_idx + 1
     data_start = header_idx + 1
 
     customers: List[Customer] = []
+
     for line in lines[data_start:]:
         if not line.strip():
             continue
         parts = line.split()
         if len(parts) < 7:
             continue
+
         cust_no = int(parts[0])
         x = float(parts[1])
         y = float(parts[2])
@@ -92,6 +106,7 @@ def parse_gh_instance(path) -> GHInstance:
         ready_time = float(parts[4])
         due_date = float(parts[5])
         service_time = float(parts[6])
+
         customers.append(
             Customer(
                 cust_no=cust_no,
@@ -105,21 +120,24 @@ def parse_gh_instance(path) -> GHInstance:
         )
 
     if not customers:
-        raise ValueError(f"No customers read from {path}")
+        raise ValueError(f"No se leyeron clientes en {path}")
 
-    # Find depot (cust_no == 0 or demand == 0) and move it to index 0
+    # 3) Localizar depósito y ponerlo en índice 0
     depot_idx = None
     for i, c in enumerate(customers):
         if c.cust_no == 0:
             depot_idx = i
             break
+
     if depot_idx is None:
         for i, c in enumerate(customers):
             if c.demand == 0:
                 depot_idx = i
                 break
+
     if depot_idx is None:
-        raise ValueError(f"No depot found in {path}")
+        raise ValueError(f"No se encontró depósito (cliente 0 o demanda 0) en {path}")
+
     if depot_idx != 0:
         depot = customers[depot_idx]
         others = customers[:depot_idx] + customers[depot_idx + 1 :]
@@ -133,8 +151,13 @@ def parse_gh_instance(path) -> GHInstance:
     )
 
 
+# Para compatibilidad, por si algún script antiguo importa parse_solomon_instance
+def parse_solomon_instance(path):
+    return parse_gh_instance(path)
+
+
 # =========================
-#  Geometry utilities
+#  Utilidades geométricas
 # =========================
 
 def build_distance_matrix(instance: GHInstance) -> np.ndarray:
@@ -147,7 +170,10 @@ def build_distance_matrix(instance: GHInstance) -> np.ndarray:
 
 
 def route_distance(route, dist_mat: np.ndarray) -> float:
-    # Distance of a simple route (0 -> r[0] -> ... -> r[-1] -> 0).
+    """
+    Distancia de una ruta simple (sin incluir el nodo 0 dentro de la lista).
+    Recorre: 0 -> r[0] -> ... -> r[-1] -> 0
+    """
     if not route:
         return 0.0
     d = 0.0
@@ -168,6 +194,11 @@ def compute_time_capacity_violations(
     dist_mat: np.ndarray,
     routes,
 ) -> Tuple[float, float]:
+    """
+    Calcula violaciones de capacidad y ventanas de tiempo.
+    Capacidad: suma del exceso de carga.
+    Tiempo: suma del retraso vs due_date (llegar tarde).
+    """
     capacity = instance.capacity
     customers = instance.customers
 
@@ -195,42 +226,145 @@ def compute_time_capacity_violations(
                 total_time_violation += t - due[node]
             t += service[node]
             prev = node
-        # back to depot
+
+        # Regreso al depósito
         t += dist_mat[prev, 0]
+
         if load > capacity:
             total_cap_violation += (load - capacity)
 
     return float(total_cap_violation), float(total_time_violation)
 
 
+def _orientation(ax, ay, bx, by, cx, cy):
+    return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+
+
+def _segments_intersect(p1, p2, p3, p4) -> bool:
+    (x1, y1) = p1
+    (x2, y2) = p2
+    (x3, y3) = p3
+    (x4, y4) = p4
+
+    o1 = _orientation(x1, y1, x2, y2, x3, y3)
+    o2 = _orientation(x1, y1, x2, y2, x4, y4)
+    o3 = _orientation(x3, y3, x4, y4, x1, y1)
+    o4 = _orientation(x3, y3, x4, y4, x2, y2)
+
+    if o1 == 0 and o2 == 0 and o3 == 0 and o4 == 0:
+        return False
+
+    return (o1 * o2 < 0) and (o3 * o4 < 0)
+
+
+def count_crossings(instance: GHInstance, routes) -> int:
+    customers = instance.customers
+    xs = [c.x for c in customers]
+    ys = [c.y for c in customers]
+
+    edges = []
+    for route in routes:
+        if not route:
+            continue
+        prev = 0
+        for node in route:
+            edges.append((prev, node))
+            prev = node
+        edges.append((prev, 0))
+
+    n_edges = len(edges)
+    crossings = 0
+
+    for i in range(n_edges):
+        a, b = edges[i]
+        p1 = (xs[a], ys[a])
+        p2 = (xs[b], ys[b])
+        for j in range(i + 1, n_edges):
+            c, d = edges[j]
+            if len({a, b, c, d}) < 4:
+                continue
+            p3 = (xs[c], ys[c])
+            p4 = (xs[d], ys[d])
+            if _segments_intersect(p1, p2, p3, p4):
+                crossings += 1
+
+    return crossings
+
+
+def count_nested_routes(instance: GHInstance, routes) -> int:
+    customers = instance.customers
+    xs = [c.x for c in customers]
+    ys = [c.y for c in customers]
+
+    boxes = []
+    for route in routes:
+        if not route:
+            boxes.append(None)
+            continue
+        rx = [xs[i] for i in route]
+        ry = [ys[i] for i in route]
+        boxes.append((min(rx), max(rx), min(ry), max(ry)))
+
+    nested_pairs = 0
+    for i in range(len(routes)):
+        if boxes[i] is None:
+            continue
+        minx_i, maxx_i, miny_i, maxy_i = boxes[i]
+        for j in range(i + 1, len(routes)):
+            if boxes[j] is None:
+                continue
+            minx_j, maxx_j, miny_j, maxy_j = boxes[j]
+
+            inside_i_in_j = (
+                minx_j < minx_i < maxx_j
+                and minx_j < maxx_i < maxx_j
+                and miny_j < miny_i < maxy_j
+                and miny_j < maxy_i < maxy_j
+            )
+            inside_j_in_i = (
+                minx_i < minx_j < maxx_i
+                and minx_i < maxx_j < maxx_i
+                and miny_i < miny_j < maxy_i
+                and miny_i < maxy_j < maxy_i
+            )
+
+            if inside_i_in_j or inside_j_in_i:
+                nested_pairs += 1
+
+    return nested_pairs
+
+
 # =========================
-#  Evaluation
+#  Evaluación de soluciones
 # =========================
 
 def evaluate_solution(
     instance: GHInstance,
     dist_mat: np.ndarray,
     routes,
+    cross_penalty: float,
+    nested_penalty: float,
     route_penalty: float,
 ) -> dict:
-    # Objective for GH:
-    #   obj = total_distance + BIG_CAP*cap_violation + BIG_TIME*time_violation
-    #         + route_penalty * num_routes
     routes = [r for r in routes if r]
     num_routes = len(routes)
     total_distance = compute_solution_distance(routes, dist_mat)
     cap_violation, time_violation = compute_time_capacity_violations(
         instance, dist_mat, routes
     )
+    num_cross = count_crossings(instance, routes)
+    num_nested = count_nested_routes(instance, routes)
 
     BIG_CAP = 100000.0
     BIG_TIME = 1000.0
 
     objective = (
-        total_distance
+        num_routes * route_penalty
+        + total_distance
         + BIG_CAP * cap_violation
         + BIG_TIME * time_violation
-        + route_penalty * num_routes
+        + cross_penalty * num_cross
+        + nested_penalty * num_nested
     )
 
     num_customers = sum(len(r) for r in routes)
@@ -240,13 +374,15 @@ def evaluate_solution(
         "total_distance": float(total_distance),
         "capacity_violation": float(cap_violation),
         "time_violation": float(time_violation),
+        "num_crossings": int(num_cross),
+        "num_nested_pairs": int(num_nested),
         "objective": float(objective),
         "num_customers": int(num_customers),
     }
 
 
 # =========================
-#  Initial heuristic
+#  Heurísticas iniciales
 # =========================
 
 def initial_solution_greedy(
@@ -254,16 +390,20 @@ def initial_solution_greedy(
     dist_mat: np.ndarray,
     seed: int = 0,
 ) -> list:
-    # Greedy constructive heuristic: shuffle customers and insert where marginal
-    # distance is minimal under capacity constraint.
+    """
+    Heurística inicial simple (tipo Solomon):
+    inserción al final de la ruta que menos aumenta distancia,
+    respetando capacidad.
+    """
     rng = random.Random(seed)
     n = len(instance.customers)
     capacity = instance.capacity
     demands = [c.demand for c in instance.customers]
 
-    customers = list(range(1, n))  # 0 is depot
+    customers = list(range(1, n))
     rng.shuffle(customers)
-    routes: List[List[int]] = []
+
+    routes = []
 
     for cust in customers:
         best_route_idx = None
@@ -291,12 +431,95 @@ def initial_solution_greedy(
     return routes
 
 
+def initial_solution_time_oriented(
+    instance: GHInstance,
+    dist_mat: np.ndarray,
+    seed: int = 0,
+) -> list:
+    """
+    Heurística inicial mejorada orientada a ventanas de tiempo:
+    - Ordena clientes por ready_time (y due_date).
+    - Inserta en la posición que menos aumente la distancia.
+    - Prefiere rutas donde no se rompan demasiado las ventanas de tiempo.
+    No es perfecta, pero da mejores puntos de partida para GH.
+    """
+    rng = random.Random(seed)
+    customers = instance.customers
+    capacity = instance.capacity
+
+    # indices de clientes (excluyendo depósito 0)
+    cust_ids = list(range(1, len(customers)))
+    cust_ids.sort(key=lambda i: (customers[i].ready_time, customers[i].due_date))
+
+    demands = [c.demand for c in customers]
+    ready = [c.ready_time for c in customers]
+    due = [c.due_date for c in customers]
+    service = [c.service_time for c in customers]
+
+    routes: List[List[int]] = []
+
+    def simulate_insertion(route, cust, pos):
+        """Devuelve (extra_dist, extra_late) al insertar cust en 'route' en pos."""
+        # Distancia extra
+        left = route[pos - 1] if pos > 0 else 0
+        right = route[pos] if pos < len(route) else 0
+        extra_dist = (
+            dist_mat[left, cust]
+            + dist_mat[cust, right]
+            - dist_mat[left, right]
+        )
+
+        # Simular tiempos de la ruta con el nuevo cliente
+        new_route = route[:pos] + [cust] + route[pos:]
+        t = 0.0
+        late = 0.0
+        prev = 0
+        for node in new_route:
+            t += dist_mat[prev, node]
+            if t < ready[node]:
+                t = ready[node]
+            if t > due[node]:
+                late += (t - due[node])
+            t += service[node]
+            prev = node
+        t += dist_mat[prev, 0]
+
+        return extra_dist, late
+
+    for cust in cust_ids:
+        best_route_idx = None
+        best_pos = None
+        best_score = math.inf
+
+        for k, r in enumerate(routes):
+            load = sum(demands[i] for i in r) + demands[cust]
+            if load > capacity:
+                continue
+
+            for pos in range(len(r) + 1):
+                extra_dist, extra_late = simulate_insertion(r, cust, pos)
+                # pequeño peso a la tardanza
+                score = extra_dist + 0.1 * extra_late
+                if score < best_score:
+                    best_score = score
+                    best_route_idx = k
+                    best_pos = pos
+
+        if best_route_idx is None:
+            routes.append([cust])
+        else:
+            routes[best_route_idx].insert(best_pos, cust)
+
+    # Pequeño ruido de aleatoriedad
+    rng.shuffle(routes)
+    return routes
+
+
 # =========================
-#  2-opt (local search)
+#  2-OPT
 # =========================
 
 def two_opt_route(route, dist_mat: np.ndarray) -> list:
-    # Classic 2-opt on a single route.
     if len(route) < 4:
         return route[:]
 
@@ -313,6 +536,7 @@ def two_opt_route(route, dist_mat: np.ndarray) -> list:
 
                 before = dist_mat[a, b] + dist_mat[c, d]
                 after = dist_mat[a, c] + dist_mat[b, d]
+
                 if after + 1e-9 < before:
                     best[i : j + 1] = reversed(best[i : j + 1])
                     improved = True
@@ -323,11 +547,10 @@ def two_opt_route(route, dist_mat: np.ndarray) -> list:
 
 
 # =========================
-#  ALNS operators
+#  Operadores ALNS
 # =========================
 
 def random_removal(routes, k: int, rng: random.Random):
-    # Remove k customers at random (not the depot).
     routes = [r[:] for r in routes]
     all_positions = []
     for ri, r in enumerate(routes):
@@ -341,13 +564,70 @@ def random_removal(routes, k: int, rng: random.Random):
     rng.shuffle(all_positions)
     to_remove = sorted(all_positions[:k], key=lambda x: (x[0], -x[1]))
 
-    removed_customers = []
+    removed = []
     for ri, pos in to_remove:
-        removed_customers.append(routes[ri][pos])
+        removed.append(routes[ri][pos])
         del routes[ri][pos]
 
     routes = [r for r in routes if r]
-    return routes, removed_customers
+    return routes, removed
+
+
+def worst_removal(
+    instance: GHInstance,
+    dist_mat: np.ndarray,
+    routes,
+    k: int,
+    rng: random.Random,
+):
+    """
+    Quita los clientes con mayor "contribución" de distancia
+    (malo para la solución), para intensificar donde duele más.
+    """
+    routes = [r[:] for r in routes]
+    customers = instance.customers
+
+    # Construimos una lista de (score, (ri, pos))
+    # score = incremento de distancia local al tener ese cliente ahí.
+    contribs = []
+
+    for ri, r in enumerate(routes):
+        if not r:
+            continue
+        for pos, node in enumerate(r):
+            left = r[pos - 1] if pos > 0 else 0
+            right = r[pos + 1] if pos + 1 < len(r) else 0
+            before = dist_mat[left, node] + dist_mat[node, right]
+            after = dist_mat[left, right]
+            delta = before - after  # si es grande, el nodo es "malo"
+            # también se podría ponderar por tardanza, etc.
+            contribs.append((delta, (ri, pos)))
+
+    if not contribs:
+        return routes, []
+
+    contribs.sort(key=lambda x: x[0], reverse=True)
+    k = min(k, len(contribs))
+
+    # Tomamos top k (y barajamos un poco)
+    top = contribs[:k]
+    rng.shuffle(top)
+
+    # Eliminar en orden seguro
+    indices = sorted((ri, pos) for _, (ri, pos) in top)
+    indices = sorted(indices, key=lambda x: (x[0], -x[1]))
+
+    removed = []
+    for ri, pos in indices:
+        if ri < 0 or ri >= len(routes):
+            continue
+        if pos < 0 or pos >= len(routes[ri]):
+            continue
+        removed.append(routes[ri][pos])
+        del routes[ri][pos]
+
+    routes = [r for r in routes if r]
+    return routes, removed
 
 
 def greedy_insert(
@@ -358,28 +638,25 @@ def greedy_insert(
     route_penalty: float,
     rng: random.Random,
 ):
-    # Reinsert customers in the best position (minimum extra distance),
-    # with the option of creating a new route (penalized by route_penalty).
     capacity = instance.capacity
     demands = [c.demand for c in instance.customers]
 
     routes = [r[:] for r in routes]
-    order = removed_customers[:]
-    rng.shuffle(order)
+    customers_order = removed_customers[:]
+    rng.shuffle(customers_order)
 
-    for cust in order:
+    for cust in customers_order:
         best_cost = math.inf
         best_route_idx = None
         best_pos = None
 
-        for k, route in enumerate(routes):
-            load = sum(demands[i] for i in route)
+        for k, r in enumerate(routes):
+            load = sum(demands[i] for i in r)
             if load + demands[cust] > capacity:
                 continue
-
-            for pos in range(len(route) + 1):
-                left = route[pos - 1] if pos > 0 else 0
-                right = route[pos] if pos < len(route) else 0
+            for pos in range(len(r) + 1):
+                left = r[pos - 1] if pos > 0 else 0
+                right = r[pos] if pos < len(r) else 0
                 extra = (
                     dist_mat[left, cust]
                     + dist_mat[cust, right]
@@ -390,8 +667,9 @@ def greedy_insert(
                     best_route_idx = k
                     best_pos = pos
 
-        extra_new_route = route_penalty + 2 * dist_mat[0, cust]
-        if extra_new_route < best_cost:
+        # nueva ruta
+        extra_new = route_penalty + 2 * dist_mat[0, cust]
+        if extra_new < best_cost:
             routes.append([cust])
         else:
             if best_route_idx is None:
@@ -403,7 +681,7 @@ def greedy_insert(
 
 
 # =========================
-#  ALNS main loop
+#  ALNS mejorado para GH
 # =========================
 
 def alns_solve(
@@ -411,51 +689,92 @@ def alns_solve(
     dist_mat: np.ndarray,
     alns_iters: int,
     time_limit_s: float,
+    cross_penalty: float,
+    nested_penalty: float,
     route_penalty: float,
     seed: int,
     init_routes=None,
-):
-    # Simple ALNS:
-    # - random_removal + greedy_insert
-    # - 2-opt on each route
-    # - SA-style acceptance
+) -> Tuple[list, dict]:
+    """
+    ALNS mejorado:
+    - Dos operadores de destrucción: random_removal y worst_removal.
+    - Solución inicial puede venir de fuera (multi-seed) o se construye aquí.
+    - 2-opt por ruta.
+    - Simulated annealing para aceptación.
+    """
     rng = random.Random(seed)
 
     if init_routes is None:
-        current_routes = initial_solution_greedy(instance, dist_mat, seed)
+        # combinación: 50% greedy clásico, 50% time-oriented
+        if rng.random() < 0.5:
+            current_routes = initial_solution_greedy(instance, dist_mat, seed)
+        else:
+            current_routes = initial_solution_time_oriented(instance, dist_mat, seed)
     else:
         current_routes = [r[:] for r in init_routes]
 
-    best_stats = evaluate_solution(instance, dist_mat, current_routes, route_penalty)
+    best_stats = evaluate_solution(
+        instance,
+        dist_mat,
+        current_routes,
+        cross_penalty,
+        nested_penalty,
+        route_penalty,
+    )
     best_routes = [r[:] for r in current_routes]
     current_stats = best_stats.copy()
 
-    n_cust = len(instance.customers) - 1
-    max_destroy = max(1, int(0.2 * n_cust))
+    n_customers = len(instance.customers) - 1
+    max_destroy = max(1, int(0.3 * n_customers))  # hasta 30% clientes
 
     t0 = 1.0
     t_min = 0.001
-    start_time = time.time()
 
+    start_time = time.time()
     for it in range(1, alns_iters + 1):
         if time.time() - start_time > time_limit_s:
             break
 
-        k = rng.randint(1, max_destroy)
-        destroyed, removed = random_removal(current_routes, k, rng)
-        repaired = greedy_insert(instance, dist_mat, destroyed, removed, route_penalty, rng)
+        # tamaño destrucción dinámico
+        frac_destroy = 0.1 + 0.2 * rng.random()  # entre 10% y 30%
+        k = max(1, int(frac_destroy * n_customers))
+
+        # elegir operador de destrucción
+        if rng.random() < 0.6:
+            destroyed, removed = random_removal(current_routes, k, rng)
+        else:
+            destroyed, removed = worst_removal(instance, dist_mat, current_routes, k, rng)
+
+        repaired = greedy_insert(
+            instance,
+            dist_mat,
+            destroyed,
+            removed,
+            route_penalty,
+            rng,
+        )
 
         improved_routes = [two_opt_route(r, dist_mat) for r in repaired]
 
-        cand_stats = evaluate_solution(instance, dist_mat, improved_routes, route_penalty)
+        cand_stats = evaluate_solution(
+            instance,
+            dist_mat,
+            improved_routes,
+            cross_penalty,
+            nested_penalty,
+            route_penalty,
+        )
+
         cand_cost = cand_stats["objective"]
         curr_cost = current_stats["objective"]
         best_cost = best_stats["objective"]
 
+        # Mejor global
         if cand_cost + 1e-9 < best_cost:
             best_stats = cand_stats
             best_routes = [r[:] for r in improved_routes]
 
+        # Aceptación
         if cand_cost <= curr_cost:
             current_stats = cand_stats
             current_routes = [r[:] for r in improved_routes]
@@ -475,7 +794,7 @@ def alns_solve(
 
 
 # =========================
-#  Helper: write routes to TXT
+#  TXT legible con rutas
 # =========================
 
 def write_routes_txt(
@@ -485,7 +804,6 @@ def write_routes_txt(
     routes,
     stats: dict,
 ) -> None:
-    # Write a human-readable TXT with routes.
     routes = [r for r in routes if r]
     demands = [c.demand for c in instance.customers]
 
@@ -498,6 +816,10 @@ def write_routes_txt(
     lines.append(
         f"Capacity_violation: {stats.get('capacity_violation', 0.0):.3f}, "
         f"Time_violation: {stats.get('time_violation', 0.0):.3f}"
+    )
+    lines.append(
+        f"Crossings: {stats.get('num_crossings', 0)}, "
+        f"Nested_pairs: {stats.get('num_nested_pairs', 0)}"
     )
     lines.append("")
     for ridx, r in enumerate(routes, start=1):
@@ -515,25 +837,27 @@ def write_routes_txt(
 
 
 # =========================
-#  Public solver
+#  solve_instance (para run_gh_batch)
 # =========================
 
 def solve_instance(
     instance_path,
     out_dir,
     alns_iters: int = 2000,
-    time_limit_s: float = 30.0,
-    route_penalty: float = 0.0,
+    time_limit_s: float = 60.0,
+    cross_penalty: float = 50000.0,
+    nested_penalty: float = 5000.0,
+    route_penalty: float = 5000.0,
     seed: int = 0,
 ) -> dict:
-    # Wrapper:
-    # - parse GH instance
-    # - build distance matrix
-    # - load previous best (if any)
-    # - run ALNS+2opt
-    # - save best.json + best_routes.txt when improved
-    # - print in console if improved
-    # - return metrics dict (for Excel in run_gh_batch.py)
+    """
+    - Parsea instancia de H&G.
+    - Construye matriz de distancias.
+    - Carga best.json previo (si existe).
+    - Corre ALNS mejorado.
+    - Guarda best.json y TXT si mejora.
+    - Devuelve métricas para el Excel de run_gh_batch.py.
+    """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     instance_path = Path(instance_path)
@@ -543,7 +867,6 @@ def solve_instance(
 
     print(f"[GH] === Resolviendo {instance_path.name} ({instance.name}) ===")
 
-    # Previous best memory
     best_json_path = out_dir / f"{instance_path.stem}_best.json"
     best_txt_path = out_dir / f"{instance_path.stem}_best_routes.txt"
 
@@ -555,7 +878,14 @@ def solve_instance(
             data = json.loads(best_json_path.read_text())
             routes = data.get("routes")
             if isinstance(routes, list):
-                stats_loaded = evaluate_solution(instance, dist_mat, routes, route_penalty)
+                stats_loaded = evaluate_solution(
+                    instance,
+                    dist_mat,
+                    routes,
+                    cross_penalty,
+                    nested_penalty,
+                    route_penalty,
+                )
                 loaded_routes = routes
                 loaded_obj = stats_loaded["objective"]
                 print(
@@ -572,9 +902,16 @@ def solve_instance(
     else:
         print(f"[GH] {instance.name}: sin best previo, se parte desde cero.")
 
-    # Initial greedy solution
-    init_routes = initial_solution_greedy(instance, dist_mat, seed)
-    initial_stats = evaluate_solution(instance, dist_mat, init_routes, route_penalty)
+    # Solución inicial
+    init_routes = initial_solution_time_oriented(instance, dist_mat, seed)
+    initial_stats = evaluate_solution(
+        instance,
+        dist_mat,
+        init_routes,
+        cross_penalty,
+        nested_penalty,
+        route_penalty,
+    )
 
     print(
         f"[GH] {instance.name}: solución inicial -> "
@@ -583,14 +920,20 @@ def solve_instance(
         f"routes={initial_stats['num_routes']}"
     )
 
-    # If previous best is better, start from it
     if loaded_routes is not None and loaded_obj + 1e-9 < initial_stats["objective"]:
         print(
             f"[GH] {instance.name}: se usa best previo como inicial "
             f"(obj={loaded_obj:.3f} < {initial_stats['objective']:.3f})"
         )
         init_routes = loaded_routes
-        initial_stats = evaluate_solution(instance, dist_mat, init_routes, route_penalty)
+        initial_stats = evaluate_solution(
+            instance,
+            dist_mat,
+            init_routes,
+            cross_penalty,
+            nested_penalty,
+            route_penalty,
+        )
 
     start_time = time.time()
     best_routes, best_stats = alns_solve(
@@ -598,16 +941,24 @@ def solve_instance(
         dist_mat,
         alns_iters=alns_iters,
         time_limit_s=time_limit_s,
+        cross_penalty=cross_penalty,
+        nested_penalty=nested_penalty,
         route_penalty=route_penalty,
         seed=seed,
         init_routes=init_routes,
     )
     runtime = time.time() - start_time
 
-    final_stats = evaluate_solution(instance, dist_mat, best_routes, route_penalty)
+    final_stats = evaluate_solution(
+        instance,
+        dist_mat,
+        best_routes,
+        cross_penalty,
+        nested_penalty,
+        route_penalty,
+    )
     final_obj = final_stats["objective"]
 
-    # Save best if improved
     if final_obj + 1e-9 < loaded_obj:
         if not math.isfinite(loaded_obj):
             print(
@@ -631,6 +982,8 @@ def solve_instance(
             "params": {
                 "alns_iters": alns_iters,
                 "time_limit_s": time_limit_s,
+                "cross_penalty": cross_penalty,
+                "nested_penalty": nested_penalty,
                 "route_penalty": route_penalty,
                 "seed": seed,
             },
@@ -667,9 +1020,14 @@ def solve_instance(
         "time_violation": float(final_stats["time_violation"]),
         "objective": float(final_obj),
         "runtime_seconds": float(runtime),
+        "num_crossings": int(final_stats["num_crossings"]),
+        "num_nested_pairs": int(final_stats["num_nested_pairs"]),
+        "cross_penalty": float(cross_penalty),
+        "nested_penalty": float(nested_penalty),
         "timestamp": datetime.datetime.now().isoformat(timespec="seconds"),
         "initial_num_routes": int(initial_stats["num_routes"]),
         "num_routes": int(final_stats["num_routes"]),
         "route_penalty": float(route_penalty),
     }
+
     return result

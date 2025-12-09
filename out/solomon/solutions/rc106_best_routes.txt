@@ -1,10 +1,10 @@
 Instance: RC106
-Best objective: 1028142.614
-Total distance: 1307.576
+Best objective: 954839.873
+Total distance: 1333.036
 Num routes (vehicles used): 14
 Capacity: 200.000
-Capacity_violation: 0.000, Time_violation: 656.835
-Crossings: 9, Nested_pairs: 0
+Capacity_violation: 0.000, Time_violation: 583.507
+Crossings: 9, Nested_pairs: 1
 
 Route 1 (len=7, load=110.0, dist=91.298):
   0 -> 12 -> 14 -> 47 -> 17 -> 16 -> 15 -> 13 -> 0
@@ -27,14 +27,14 @@ Route 6 (len=8, load=174.0, dist=97.150):
 Route 7 (len=8, load=126.0, dist=125.249):
   0 -> 64 -> 51 -> 85 -> 63 -> 89 -> 76 -> 20 -> 66 -> 0
 
-Route 8 (len=7, load=126.0, dist=85.505):
-  0 -> 92 -> 94 -> 67 -> 50 -> 84 -> 56 -> 91 -> 0
+Route 8 (len=8, load=133.0, dist=114.704):
+  0 -> 92 -> 67 -> 29 -> 31 -> 34 -> 84 -> 56 -> 91 -> 0
 
-Route 9 (len=4, load=48.0, dist=58.504):
-  0 -> 61 -> 81 -> 96 -> 93 -> 0
+Route 9 (len=5, load=71.0, dist=60.183):
+  0 -> 61 -> 81 -> 96 -> 93 -> 94 -> 0
 
-Route 10 (len=12, load=172.0, dist=134.976):
-  0 -> 95 -> 62 -> 33 -> 30 -> 28 -> 26 -> 27 -> 29 -> 31 -> 32 -> 34 -> 80 -> 0
+Route 10 (len=10, load=142.0, dist=129.558):
+  0 -> 95 -> 62 -> 33 -> 28 -> 26 -> 27 -> 30 -> 32 -> 50 -> 80 -> 0
 
 Route 11 (len=6, load=88.0, dist=102.919):
   0 -> 71 -> 72 -> 35 -> 37 -> 41 -> 54 -> 0

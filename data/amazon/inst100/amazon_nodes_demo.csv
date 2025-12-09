@@ -1,0 +1,102 @@
+node_index,is_depot,order_id,store_lat,store_lon,drop_lat,drop_lon,area,vehicle,weather,traffic,category,delivery_time_dataset
+0,1,,26.902908,75.792934,,,,,,,,0.0
+1,0,hgrl966731732,26.902908,75.792934,26.942908,75.832934,Metropolitian ,motorcycle ,Fog,Medium ,Snacks,85.0
+2,0,nydf334547715,26.902908,75.792934,26.952908,75.842934,Metropolitian ,van,Sunny,Jam ,Kitchen,100.0
+3,0,ixas558716636,26.902908,75.792934,27.032908,75.922934,Metropolitian ,scooter ,Stormy,Jam ,Electronics,165.0
+4,0,vsrv397931228,26.902908,75.792934,27.032908,75.922934,Metropolitian ,motorcycle ,Cloudy,Jam ,Shoes,180.0
+5,0,vbqk699373833,26.902908,75.792934,27.012908,75.902934,Urban ,motorcycle ,Stormy,Jam ,Shoes,165.0
+6,0,jlfp954547077,26.902908,75.792934,26.972908,75.862934,Metropolitian ,scooter ,Cloudy,Jam ,Apparel,200.0
+7,0,blqb892874291,26.902908,75.792934,26.992908,75.882934,Metropolitian ,motorcycle ,Fog,Jam ,Electronics,235.0
+8,0,lfua802948411,26.902908,75.792934,26.992908,75.882934,Metropolitian ,motorcycle ,Cloudy,Jam ,Kitchen,240.0
+9,0,iknc518877285,26.902908,75.792934,26.992908,75.882934,Metropolitian ,van,Cloudy,Low ,Electronics,160.0
+10,0,ccyf106477613,26.902908,75.792934,26.972908,75.862934,Urban ,motorcycle ,Cloudy,Jam ,Kitchen,235.0
+11,0,hjjm835238019,26.902908,75.792934,26.932908,75.822934,Metropolitian ,motorcycle ,Sandstorms,Jam ,Kitchen,70.0
+12,0,doaz508981450,26.902908,75.792934,26.962908,75.852934,Metropolitian ,scooter ,Stormy,Jam ,Outdoors,125.0
+13,0,cpkq389715149,26.902908,75.792934,26.972908,75.862934,Metropolitian ,van,Sunny,Jam ,Sports,120.0
+14,0,zbyb285470535,26.902908,75.792934,27.032908,75.922934,Urban ,motorcycle ,Fog,Jam ,Outdoors,215.0
+15,0,wpou591145220,26.902908,75.792934,26.992908,75.882934,Urban ,scooter ,Sunny,Low ,Snacks,135.0
+16,0,sxmq906078292,26.902908,75.792934,27.032908,75.922934,Urban ,motorcycle ,Stormy,Jam ,Snacks,270.0
+17,0,heus656226202,26.902908,75.792934,26.942908,75.832934,Metropolitian ,van,Fog,Medium ,Home,60.0
+18,0,kcby094218156,26.902908,75.792934,26.992908,75.882934,Urban ,motorcycle ,Cloudy,Medium ,Apparel,240.0
+19,0,fhyu319275560,26.902908,75.792934,26.912908,75.802934,Metropolitian ,scooter ,Sunny,Low ,Skincare,110.0
+20,0,begl134724482,26.902908,75.792934,26.922908,75.812934,Metropolitian ,motorcycle ,Sunny,Low ,Outdoors,60.0
+21,0,xpop620472891,26.902908,75.792934,26.982908,75.872934,Metropolitian ,scooter ,Cloudy,Jam ,Sports,185.0
+22,0,ikhb156381847,26.902908,75.792934,26.952908,75.842934,Metropolitian ,scooter ,Windy,Jam ,Outdoors,140.0
+23,0,qwzt729540182,26.902908,75.792934,26.982908,75.872934,Metropolitian ,van,Stormy,Low ,Apparel,95.0
+24,0,osfh725677837,26.902908,75.792934,26.972908,75.862934,Metropolitian ,motorcycle ,Fog,Jam ,Jewelry,265.0
+25,0,jsbs663060927,26.902908,75.792934,26.972908,75.862934,Metropolitian ,motorcycle ,Stormy,Medium ,Home,130.0
+26,0,ijqz782932172,26.902908,75.792934,26.992908,75.882934,Metropolitian ,scooter ,Cloudy,Medium ,Kitchen,180.0
+27,0,yzcf789834547,26.902908,75.792934,27.012908,75.902934,Semi-Urban ,motorcycle ,Fog,Jam ,Apparel,235.0
+28,0,qhnx990769937,26.902908,75.792934,26.942908,75.832934,Metropolitian ,scooter ,Sandstorms,Medium ,Jewelry,105.0
+29,0,lntk953327757,26.902908,75.792934,26.982908,75.872934,Metropolitian ,scooter ,Stormy,Medium ,Apparel,115.0
+30,0,qtuv486084092,26.902908,75.792934,27.012908,75.902934,Urban ,scooter ,Sunny,Low ,Kitchen,195.0
+31,0,dkrg282980947,26.902908,75.792934,26.912908,75.802934,Metropolitian ,van,Sunny,Low ,Home,100.0
+32,0,oylz319349412,26.902908,75.792934,27.032908,75.922934,Urban ,motorcycle ,Sandstorms,Medium ,Snacks,140.0
+33,0,ditc248682024,26.902908,75.792934,27.042908,75.932934,Metropolitian ,van,Sunny,Low ,Jewelry,120.0
+34,0,jhsv244552963,26.902908,75.792934,26.972908,75.862934,Metropolitian ,motorcycle ,Windy,Medium ,Books,105.0
+35,0,zwod996347753,26.902908,75.792934,27.042908,75.932934,Metropolitian ,motorcycle ,Cloudy,Medium ,Cosmetics,160.0
+36,0,odaw280142076,26.902908,75.792934,26.922908,75.812934,Urban ,motorcycle ,Sunny,Low ,Electronics,50.0
+37,0,yeak884286010,26.902908,75.792934,27.032908,75.922934,Metropolitian ,scooter ,Stormy,Jam ,Snacks,75.0
+38,0,pjfy257390397,26.902908,75.792934,26.922908,75.812934,Urban ,motorcycle ,Sandstorms,High ,Apparel,160.0
+39,0,ytol079995115,26.902908,75.792934,26.982908,75.872934,Metropolitian ,scooter ,Sunny,Low ,Snacks,75.0
+40,0,yukt310244855,26.902908,75.792934,27.042908,75.932934,Metropolitian ,scooter ,Sandstorms,Low ,Sports,75.0
+41,0,avpp538409588,26.902908,75.792934,26.912908,75.802934,Metropolitian ,motorcycle ,Sunny,Low ,Cosmetics,60.0
+42,0,csix428143212,26.902908,75.792934,26.952908,75.842934,Metropolitian ,motorcycle ,Sandstorms,Medium ,Books,160.0
+43,0,upja156358286,26.902908,75.792934,26.982908,75.872934,Urban ,motorcycle ,Sandstorms,Medium ,Outdoors,100.0
+44,0,jthg752415688,26.902908,75.792934,26.912908,75.802934,Metropolitian ,motorcycle ,Stormy,Low ,Kitchen,90.0
+45,0,swcv875847628,26.902908,75.792934,26.952908,75.842934,Metropolitian ,motorcycle ,Windy,Jam ,Kitchen,65.0
+46,0,ithk995019304,26.902908,75.792934,26.942908,75.832934,Metropolitian ,scooter ,Cloudy,High ,Grocery,38.0
+47,0,nffi606738387,26.902908,75.792934,27.032908,75.922934,Urban ,scooter ,Stormy,Jam ,Cosmetics,175.0
+48,0,szoj092502999,26.902908,75.792934,26.982908,75.872934,Other,scooter ,Sunny,Low ,Cosmetics,140.0
+49,0,atlq592636186,26.902908,75.792934,27.042908,75.932934,Metropolitian ,van,Sunny,Jam ,Kitchen,95.0
+50,0,opwx238526176,26.902908,75.792934,26.912908,75.802934,Metropolitian ,van,Fog,Low ,Home,85.0
+51,0,elbo831922275,26.902908,75.792934,27.012908,75.902934,Metropolitian ,motorcycle ,Fog,Medium ,Electronics,210.0
+52,0,ojmz809368668,26.902908,75.792934,26.922908,75.812934,Metropolitian ,scooter ,Sunny,Low ,Home,80.0
+53,0,inwh611044082,26.902908,75.792934,26.942908,75.832934,Metropolitian ,motorcycle ,Fog,High ,Electronics,195.0
+54,0,lwkc323060104,26.902908,75.792934,26.952908,75.842934,Urban ,motorcycle ,Fog,Jam ,Pet Supplies,130.0
+55,0,luum869949054,26.902908,75.792934,26.912908,75.802934,Metropolitian ,motorcycle ,Fog,High ,Home,105.0
+56,0,ocmd304725933,26.902908,75.792934,26.962908,75.852934,Other,scooter ,Sunny,Low ,Home,85.0
+57,0,tnhj311823173,26.902908,75.792934,26.962908,75.852934,Metropolitian ,scooter ,Sunny,Low ,Skincare,80.0
+58,0,nhdk983966912,26.902908,75.792934,26.932908,75.822934,Metropolitian ,motorcycle ,Sandstorms,Medium ,Kitchen,135.0
+59,0,lvhs242129648,26.902908,75.792934,26.962908,75.852934,Metropolitian ,motorcycle ,Sunny,Jam ,Cosmetics,140.0
+60,0,ntov795345883,26.902908,75.792934,26.962908,75.852934,Urban ,scooter ,Sunny,Jam ,Grocery,16.0
+61,0,iyob615146150,26.902908,75.792934,26.912908,75.802934,Metropolitian ,motorcycle ,Sunny,Low ,Sports,80.0
+62,0,dfac164006762,26.902908,75.792934,26.922908,75.812934,Metropolitian ,scooter ,Fog,Low ,Toys,75.0
+63,0,mcpi413113079,26.902908,75.792934,26.922908,75.812934,Metropolitian ,motorcycle ,Cloudy,Low ,Jewelry,75.0
+64,0,bkgn104362673,26.902908,75.792934,26.952908,75.842934,Metropolitian ,scooter ,Stormy,Jam ,Jewelry,150.0
+65,0,kvrc415722445,26.902908,75.792934,26.972908,75.862934,Metropolitian ,motorcycle ,Fog,Jam ,Skincare,195.0
+66,0,avbf694257748,26.902908,75.792934,26.912908,75.802934,Metropolitian ,motorcycle ,Windy,High ,Pet Supplies,165.0
+67,0,kcre082992577,26.902908,75.792934,27.042908,75.932934,Metropolitian ,motorcycle ,Fog,Jam ,Sports,195.0
+68,0,ziuy830810836,26.902908,75.792934,27.012908,75.902934,Metropolitian ,motorcycle ,Sunny,Medium ,Books,90.0
+69,0,nebp089023584,26.902908,75.792934,27.012908,75.902934,Metropolitian ,scooter ,Stormy,Jam ,Books,160.0
+70,0,jjpk429561934,26.902908,75.792934,26.982908,75.872934,Metropolitian ,motorcycle ,Fog,Medium ,Sports,170.0
+71,0,xvna773531185,26.902908,75.792934,26.932908,75.822934,Metropolitian ,van,Cloudy,Jam ,Snacks,165.0
+72,0,wsou531764626,26.902908,75.792934,27.012908,75.902934,Urban ,motorcycle ,Cloudy,Low ,Clothing,120.0
+73,0,itnb201449166,26.902908,75.792934,27.042908,75.932934,Metropolitian ,motorcycle ,Sunny,Medium ,Toys,160.0
+74,0,oxul217383955,26.902908,75.792934,26.942908,75.832934,Urban ,motorcycle ,Fog,Medium ,Clothing,55.0
+75,0,ygns941176682,26.902908,75.792934,26.972908,75.862934,Urban ,motorcycle ,Windy,Low ,Grocery,16.0
+76,0,rudn858611694,26.902908,75.792934,26.942908,75.832934,Urban ,motorcycle ,Fog,High ,Skincare,165.0
+77,0,sluw984711485,26.902908,75.792934,26.962908,75.852934,Metropolitian ,scooter ,Sunny,Medium ,Clothing,110.0
+78,0,kxxs780016603,26.902908,75.792934,26.982908,75.872934,Metropolitian ,motorcycle ,Fog,Medium ,Sports,195.0
+79,0,ifrx960645525,26.902908,75.792934,26.972908,75.862934,Metropolitian ,scooter ,Cloudy,Low ,Shoes,120.0
+80,0,cmew040948601,26.902908,75.792934,26.922908,75.812934,Metropolitian ,motorcycle ,Stormy,Low ,Clothing,160.0
+81,0,poei879073468,26.902908,75.792934,26.932908,75.822934,Metropolitian ,scooter ,Fog,Jam ,Sports,150.0
+82,0,uvik313082547,26.902908,75.792934,26.952908,75.842934,Metropolitian ,motorcycle ,Sandstorms,Jam ,Sports,210.0
+83,0,aitq102140228,26.902908,75.792934,26.922908,75.812934,Urban ,motorcycle ,Stormy,Low ,Outdoors,120.0
+84,0,sudw225628231,26.902908,75.792934,27.032908,75.922934,Metropolitian ,scooter ,Sunny,Medium ,Shoes,60.0
+85,0,wowf937614570,26.902908,75.792934,26.992908,75.882934,Metropolitian ,motorcycle ,Stormy,Low ,Clothing,80.0
+86,0,togq812304859,26.902908,75.792934,26.942908,75.832934,Metropolitian ,motorcycle ,Fog,Medium ,Sports,75.0
+87,0,xpye624448964,26.902908,75.792934,27.032908,75.922934,Urban ,scooter ,Stormy,Jam ,Apparel,170.0
+88,0,prxa287882544,26.902908,75.792934,27.032908,75.922934,Metropolitian ,motorcycle ,Cloudy,Low ,Grocery,23.0
+89,0,wgdb295720579,26.902908,75.792934,26.972908,75.862934,Metropolitian ,scooter ,Fog,Jam ,Books,190.0
+90,0,ptrm203019288,26.902908,75.792934,26.952908,75.842934,Metropolitian ,scooter ,Fog,Medium ,Jewelry,90.0
+91,0,ljqj434856271,26.902908,75.792934,26.992908,75.882934,Metropolitian ,motorcycle ,Fog,Low ,Jewelry,175.0
+92,0,thou227848780,26.902908,75.792934,26.962908,75.852934,Urban ,motorcycle ,Cloudy,Low ,Electronics,85.0
+93,0,rayt160303039,26.902908,75.792934,26.942908,75.832934,Metropolitian ,motorcycle ,Cloudy,High ,Jewelry,140.0
+94,0,fisj389495139,26.902908,75.792934,26.932908,75.822934,Metropolitian ,motorcycle ,Fog,Medium ,Shoes,145.0
+95,0,koub788963037,26.902908,75.792934,26.922908,75.812934,Metropolitian ,motorcycle ,Fog,Low ,Toys,75.0
+96,0,sfwv289435027,26.902908,75.792934,26.982908,75.872934,Metropolitian ,scooter ,Cloudy,Low ,Outdoors,135.0
+97,0,svgs014644441,26.902908,75.792934,26.992908,75.882934,Metropolitian ,scooter ,Cloudy,Jam ,Toys,180.0
+98,0,wgkp960352815,26.902908,75.792934,26.922908,75.812934,Metropolitian ,motorcycle ,Sandstorms,High ,Kitchen,70.0
+99,0,nuwz862785638,26.902908,75.792934,26.912908,75.802934,Metropolitian ,motorcycle ,Windy,Low ,Shoes,50.0
+100,0,jwlp265263688,26.902908,75.792934,27.042908,75.932934,Metropolitian ,motorcycle ,Sandstorms,Low ,Books,120.0

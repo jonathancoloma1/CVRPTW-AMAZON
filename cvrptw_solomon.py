@@ -8,6 +8,7 @@ import json
 import datetime
 
 import numpy as np
+import matplotlib.pyplot as plt  # para las figuras
 
 
 # =========================
@@ -222,7 +223,6 @@ def compute_time_capacity_violations(
         # regreso al depósito
         travel = dist_mat[prev, 0]
         t += travel
-        # Normalmente el depósito tiene ventana muy amplia, así que no penalizamos aquí
 
         if load > capacity:
             total_cap_violation += (load - capacity)
@@ -717,6 +717,181 @@ def write_routes_txt(
 
 
 # =========================
+#  Simulación y figura VRPTW (todas las rutas)
+# =========================
+
+def simulate_solution_for_plot(
+    instance: SolomonInstance,
+    dist_mat: np.ndarray,
+    routes,
+):
+    """
+    Simula TODA la solución para poder graficar:
+      - Rutas en el plano
+      - Perfil de carga por visita
+      - Ventanas de tiempo y tiempos de llegada
+    """
+    customers = instance.customers
+    all_data = []
+
+    for r_idx, route in enumerate(routes):
+        if not route:
+            continue
+
+        time_now = 0.0
+        load = 0.0
+        prev = 0
+
+        arrival_times = []
+        nodes = []
+        loads = []
+        visit_positions = []
+        visit_idx = 0
+
+        for node in route:
+            # Viaje
+            time_now += dist_mat[prev, node]
+            arrival = time_now
+
+            c = customers[node]
+            # Espera si llega antes de la ventana
+            if time_now < c.ready_time:
+                time_now = c.ready_time
+
+            # Servicio
+            time_now += c.service_time
+            load += c.demand
+            visit_idx += 1
+
+            nodes.append(node)
+            arrival_times.append(arrival)
+            loads.append(load)
+            visit_positions.append(visit_idx)
+
+            prev = node
+
+        total_dist = route_distance(route, dist_mat)
+
+        all_data.append(
+            {
+                "route_index": r_idx,
+                "route": route,
+                "total_distance": total_dist,
+                "arrival_times": arrival_times,
+                "nodes": nodes,
+                "loads": loads,
+                "visit_positions": visit_positions,
+            }
+        )
+
+    return all_data
+
+
+def plot_vrptw_figure(
+    instance: SolomonInstance,
+    dist_mat: np.ndarray,
+    routes,
+    out_path: Path,
+) -> None:
+    """
+    Genera una figura con 3 subplots:
+      1) Rutas en el plano (todas las rutas).
+      2) Perfil de carga vs capacidad.
+      3) Ventanas de tiempo + tiempos de llegada (por ruta).
+    Guarda la figura en out_path.
+    """
+    routes = [r for r in routes if r]
+    if not routes:
+        return
+
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    customers = instance.customers
+    depot = customers[0]
+
+    sim_data = simulate_solution_for_plot(instance, dist_mat, routes)
+
+    fig, axes = plt.subplots(3, 1, figsize=(8, 12))
+    ax_map, ax_cap, ax_tw = axes
+    cmap = plt.cm.get_cmap("tab20")
+
+    # 1) Rutas en el plano
+    for data in sim_data:
+        r_idx = data["route_index"]
+        r = data["route"]
+        color = cmap(r_idx % cmap.N)
+
+        xs = [depot.x] + [customers[i].x for i in r] + [depot.x]
+        ys = [depot.y] + [customers[i].y for i in r] + [depot.y]
+        ax_map.plot(xs, ys, "-o", color=color, markersize=4, linewidth=1.5,
+                    label=f"Ruta {r_idx+1}")
+
+    ax_map.scatter([depot.x], [depot.y], marker="s", s=80,
+                   color="black", label="Depósito")
+    ax_map.set_title(f"{instance.name}: rutas en el plano")
+    ax_map.set_xlabel("X")
+    ax_map.set_ylabel("Y")
+    ax_map.grid(True, linestyle="--", alpha=0.3)
+    ax_map.legend(fontsize=8, ncol=2)
+
+    # 2) Perfil de carga vs capacidad
+    ax_cap.set_title("Perfil de carga por ruta (vs capacidad)")
+    ax_cap.set_xlabel("Visita dentro de la ruta")
+    ax_cap.set_ylabel("Carga acumulada")
+
+    for data in sim_data:
+        r_idx = data["route_index"]
+        visit_pos = data["visit_positions"]
+        loads = data["loads"]
+        if not visit_pos:
+            continue
+        color = cmap(r_idx % cmap.N)
+        ax_cap.step(visit_pos, loads, where="post", color=color,
+                    label=f"Ruta {r_idx+1}")
+
+    ax_cap.axhline(instance.capacity, color="red", linestyle="--",
+                   label=f"Capacidad={instance.capacity:.0f}")
+    ax_cap.grid(True, linestyle="--", alpha=0.3)
+    ax_cap.legend(fontsize=8, ncol=2)
+
+    # 3) Ventanas de tiempo + tiempos de llegada
+    ax_tw.set_title("Ventanas de tiempo y tiempos de llegada")
+    ax_tw.set_xlabel("Tiempo")
+    ax_tw.set_ylabel("Ruta")
+
+    max_time = 0.0
+    for data in sim_data:
+        r_idx = data["route_index"]
+        nodes = data["nodes"]
+        arrivals = data["arrival_times"]
+        color = cmap(r_idx % cmap.N)
+        y_val = r_idx + 1  # Ruta 1, 2, 3,...
+
+        for node, arr in zip(nodes, arrivals):
+            c = customers[node]
+            rdy = c.ready_time
+            due = c.due_date
+
+            max_time = max(max_time, due, arr)
+
+            # Ventana
+            ax_tw.hlines(y_val, rdy, due, colors=color, alpha=0.25)
+            # Llegada
+            ax_tw.scatter(arr, y_val, color=color, s=12)
+
+    ax_tw.set_yticks(range(1, len(sim_data) + 1))
+    ax_tw.set_yticklabels([f"Ruta {i+1}" for i in range(len(sim_data))])
+    ax_tw.set_xlim(0, max_time * 1.05 if max_time > 0 else 1.0)
+    ax_tw.grid(True, linestyle="--", alpha=0.3)
+
+    plt.tight_layout()
+    plt.savefig(out_path, dpi=200)
+    plt.close()
+    print(f"[SOL] Figura VRPTW guardada en: {out_path}")
+
+
+# =========================
 #  Wrapper solve_instance
 # =========================
 
@@ -738,6 +913,7 @@ def solve_instance(
     - Corre ALNS+2opt
     - Guarda best.json si mejora
     - Guarda también un TXT con las rutas
+    - Genera figura VRPTW (rutas, capacidad, ventanas de tiempo) en carpeta aparte
     - Imprime en consola si mejoró o no
     - Devuelve dict con métricas (para el Excel en run_solomon_batch.py)
     """
@@ -753,6 +929,11 @@ def solve_instance(
     # Mejor solución previa (para multi-seed)
     best_json_path = out_dir / f"{instance_path.stem}_best.json"
     best_txt_path = out_dir / f"{instance_path.stem}_best_routes.txt"
+
+    # === AQUÍ EL CAMBIO: carpeta separada para figuras VRPTW ===
+    fig_dir = out_dir / "vrptw_figures"
+    fig_dir.mkdir(parents=True, exist_ok=True)
+    fig_path = fig_dir / f"{instance_path.stem}_vrptw.png"
 
     loaded_routes = None
     loaded_obj = math.inf
@@ -845,7 +1026,7 @@ def solve_instance(
 
     final_obj = final_stats["objective"]
 
-    # Guardar best.json y TXT si mejoró la memoria
+    # Guardar best.json, TXT y FIGURA si mejoró la memoria
     if final_obj + 1e-9 < loaded_obj:
         # Primera vez (no había memoria previa)
         if not math.isfinite(loaded_obj):
@@ -882,6 +1063,10 @@ def solve_instance(
         # TXT con rutas legibles
         write_routes_txt(best_txt_path, instance, dist_mat, best_routes, final_stats)
         print(f"[SOL] {instance.name}: rutas best guardadas en {best_txt_path.name}")
+
+        # Figura VRPTW con todas las rutas, capacidad y ventanas de tiempo
+        plot_vrptw_figure(instance, dist_mat, best_routes, fig_path)
+
     else:
         if math.isfinite(loaded_obj):
             print(
@@ -896,6 +1081,8 @@ def solve_instance(
                 f"dist={final_stats['total_distance']:.3f}, "
                 f"routes={final_stats['num_routes']} (sin best previo)"
             )
+
+        # Si ya existía una figura previa del best, la dejamos tal cual.
 
     print(
         f"[SOL] {instance.name}: tiempo de cómputo = {runtime:.2f}s\n"
